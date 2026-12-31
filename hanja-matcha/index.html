@@ -1,29 +1,1147 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>내 마인드맵 모음</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>말차(抹茶) · 抹 · 塗 한자 어휘 마인드맵</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            hanji: {
+              50: '#FCFBF7',
+              100: '#F6F3EB',
+              200: '#EBE5D5',
+              300: '#DCD2BA',
+            },
+            matcha: {
+              50: '#F1F6F1',
+              100: '#DCE8DC',
+              200: '#B8D1B8',
+              500: '#4A724F',
+              600: '#3B5D3F',
+              700: '#2E4A32',
+              800: '#233826',
+              900: '#18271A',
+            },
+            clay: {
+              100: '#F2EBE5',
+              200: '#E2D2C4',
+              500: '#9A6344',
+              600: '#7D4E35',
+              700: '#623C28',
+            },
+            gold: {
+              100: '#FBF3DE',
+              400: '#D49E35',
+              600: '#A67519',
+            }
+          },
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+            serif: ['"Noto Serif KR"', 'serif'],
+          }
+        }
+      }
+    }
+  </script>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif; max-width: 720px; margin: 48px auto; padding: 0 20px; background: #faf8f5; color: #222; }
-    h1 { font-size: 1.6rem; border-bottom: 2px solid #2d5a3d; padding-bottom: 10px; }
-    ul { list-style: none; padding: 0; }
-    li { margin: 12px 0; }
-    a { display: block; padding: 14px 18px; background: #fff; border: 1px solid #e2ddd5; border-radius: 8px; text-decoration: none; color: #1f3a29; font-weight: 600; }
-    a:hover { background: #eef4f0; border-color: #2d5a3d; }
-    .desc { display: block; font-size: 0.88rem; color: #666; font-weight: 400; margin-top: 4px; }
+    body {
+      background-color: #F6F3EB;
+      background-image: radial-gradient(#DCD2BA 0.75px, transparent 0.75px);
+      background-size: 20px 20px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Custom Scrollbar for Detail Panel */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #DCD2BA;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #B8D1B8;
+    }
+
+    .mindmap-node {
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .mindmap-node:hover {
+      z-index: 30;
+    }
+    .cross-highlight {
+      box-shadow: 0 0 0 3px rgba(212, 158, 53, 0.5), 0 10px 25px -5px rgba(166, 117, 25, 0.25) !important;
+      border-color: #D49E35 !important;
+    }
+    .search-match {
+      box-shadow: 0 0 0 4px rgba(74, 114, 79, 0.45), 0 12px 28px -6px rgba(46, 74, 50, 0.35) !important;
+      border-color: #2E4A32 !important;
+      animation: pulse-ring 1.8s infinite;
+    }
+    @keyframes pulse-ring {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    .link-path {
+      fill: none;
+      transition: stroke 0.25s ease, stroke-width 0.25s ease, opacity 0.25s ease;
+    }
+    .cross-link-path {
+      fill: none;
+      stroke-dasharray: 6 5;
+      animation: dash-flow 28s linear infinite;
+    }
+    @keyframes dash-flow {
+      from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: -200; }
+    }
+
+    /* Hide canvas scrollbar */
+    #canvas-container {
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
   </style>
 </head>
-<body>
-  <h1>마인드맵 모음</h1>
-  <ul>
-    <li>
-      <a href="./hanja-matcha/">
-        말차(抹茶) · 抹 · 塗 한자 어휘 마인드맵
-        <span class="desc">말차에서 파생된 抹(갈 말)과 塗(칠할 도)의 의미 확장 및 도말(塗抹) 연결 구조</span>
-      </a>
-    </li>
-    <!-- 새 마인드맵 추가 시 위 <li> 블록을 복사해 폴더명과 제목만 수정 -->
-  </ul>
+<body class="h-screen w-screen flex flex-col text-stone-800 antialiased">
+
+  <!-- Top Navigation & Toolbar -->
+  <header class="z-40 bg-hanji-50/90 backdrop-blur-md border-b border-hanji-300 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+    <!-- Brand -->
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-matcha-700 text-hanji-50 flex items-center justify-center font-serif font-bold text-lg shadow-sm border border-matcha-800">
+        抹
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold text-matcha-900 leading-tight flex items-center gap-1.5">
+          말차(抹茶) · 抹 · 塗 한자 마인드맵
+        </h1>
+        <p class="text-[11px] text-stone-500 hidden sm:block">노드를 클릭해 상세 뜻을 확인하고, 가지를 접거나 펼쳐보세요.</p>
+      </div>
+    </div>
+
+    <!-- Search & Actions -->
+    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+      <!-- Search Box -->
+      <div class="relative flex items-center">
+        <svg class="w-4 h-4 text-stone-400 absolute left-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
+        </svg>
+        <input
+          id="search-input"
+          type="text"
+          placeholder="한자·단어 검색 (예: 도말, 塗)"
+          class="pl-8 pr-7 py-1.5 w-40 sm:w-52 text-xs sm:text-sm bg-white border border-hanji-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-matcha-500/40 focus:border-matcha-500 transition placeholder:text-stone-400"
+        />
+        <button
+          id="search-clear"
+          title="검색 지우기"
+          class="hidden absolute right-2 text-stone-400 hover:text-stone-600 text-xs font-bold p-0.5"
+        >✕</button>
+      </div>
+
+      <!-- Expand / Collapse All -->
+      <div class="hidden md:flex items-center bg-hanji-100 border border-hanji-300 rounded-xl p-0.5">
+        <button id="btn-expand-all" class="px-2.5 py-1 text-xs font-medium text-matcha-800 hover:bg-white rounded-lg transition">전체 펼치기</button>
+        <button id="btn-collapse-all" class="px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-white rounded-lg transition">전체 접기</button>
+      </div>
+
+      <!-- Toggle Cross-link Emphasis -->
+      <button
+        id="btn-domal"
+        title="도말(塗抹) 교차 연결 강조"
+        class="px-2.5 py-1.5 text-xs font-semibold rounded-xl border border-gold-400/60 bg-gold-100 text-gold-600 hover:bg-amber-100 transition flex items-center gap-1 shadow-sm"
+      >
+        <span class="w-2 h-2 rounded-full bg-gold-400"></span>
+        <span>도말(塗抹) 연결</span>
+      </button>
+
+      <!-- Mobile Detail Toggle -->
+      <button
+        id="btn-toggle-panel"
+        class="lg:hidden px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-matcha-700 text-white hover:bg-matcha-800 transition"
+      >
+        상세 정보
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="relative flex-1 flex overflow-hidden">
+
+    <!-- Mindmap Canvas -->
+    <main id="canvas-container" class="relative flex-1 h-full overflow-hidden">
+      <!-- Transformable World -->
+      <div id="mindmap-world" class="absolute top-0 left-0 origin-top-left will-change-transform">
+        <!-- SVG Lines Layer -->
+        <svg id="mindmap-svg" class="overflow-visible pointer-events-none" width="2400" height="1600"></svg>
+        <!-- HTML Nodes Layer -->
+        <div id="mindmap-nodes" class="absolute top-0 left-0"></div>
+      </div>
+
+      <!-- Search Status Toast -->
+      <div id="search-toast" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-30 bg-matcha-900/90 text-hanji-50 text-xs px-3.5 py-1.5 rounded-full shadow-lg backdrop-blur-sm"></div>
+
+      <!-- Legend Badge (Bottom Left) -->
+      <div class="absolute bottom-4 left-4 z-30 hidden sm:flex items-center gap-3 bg-hanji-50/90 backdrop-blur-md border border-hanji-300 rounded-xl px-3 py-2 text-[11px] text-stone-600 shadow-sm">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-matcha-600"></span>
+          <span>抹 (손으로 갈다/지우다)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-clay-500"></span>
+          <span>塗 (진흙/칠하다)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 border-t-2 border-dashed border-gold-400"></span>
+          <span>도말(塗抹) 교차 연결</span>
+        </div>
+      </div>
+
+      <!-- Zoom & Pan Controls (Bottom Right of Canvas) -->
+      <div class="absolute bottom-4 right-4 z-30 flex items-center gap-1 bg-hanji-50/95 backdrop-blur-md border border-hanji-300 rounded-2xl p-1 shadow-md">
+        <button id="btn-zoom-out" title="축소" class="w-8 h-8 rounded-xl hover:bg-hanji-200 flex items-center justify-center text-stone-700 font-bold transition">−</button>
+        <span id="zoom-level" class="text-[11px] font-semibold text-stone-600 w-11 text-center">100%</span>
+        <button id="btn-zoom-in" title="확대" class="w-8 h-8 rounded-xl hover:bg-hanji-200 flex items-center justify-center text-stone-700 font-bold transition">+</button>
+        <div class="w-px h-5 bg-hanji-300 mx-0.5"></div>
+        <button id="btn-reset" title="화면 맞추기" class="px-2.5 h-8 rounded-xl hover:bg-matcha-100 text-matcha-800 text-xs font-semibold transition flex items-center gap-1">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+          </svg>
+          <span>맞추기</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Right / Bottom Detail Drawer -->
+    <aside
+      id="detail-panel"
+      class="z-40 fixed lg:static bottom-0 left-0 right-0 lg:w-96 max-h-[65vh] lg:max-h-full bg-hanji-50 border-t lg:border-t-0 lg:border-l border-hanji-300 shadow-2xl lg:shadow-none flex flex-col transform translate-y-full lg:translate-y-0 transition-transform duration-300"
+    >
+      <!-- Panel Header -->
+      <div class="px-5 py-4 border-b border-hanji-200 flex items-center justify-between bg-hanji-100/70">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-matcha-600"></span>
+          <h2 class="text-xs font-bold tracking-wide text-stone-600 uppercase">상세 정보 · 어원 · 예문</h2>
+        </div>
+        <button id="btn-close-panel" class="lg:hidden text-stone-500 hover:text-stone-800 p-1 rounded-lg hover:bg-hanji-200 text-sm">✕</button>
+      </div>
+
+      <!-- Panel Content -->
+      <div id="detail-content" class="flex-1 overflow-y-auto p-5 space-y-5">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </aside>
+
+  </div>
+
+  <script>
+    /**
+     * Hierarchical Mindmap Data
+     * - root: 말차(抹茶)
+     * - left/right branches for balanced, wide exploration
+     */
+    const mindmapData = {
+      id: 'root',
+      label: '말차',
+      hanja: '抹茶',
+      subtitle: '맷돌에 갈아 만든 차',
+      type: 'root',
+      side: 'center',
+      radical: '扌(손 수) + 艹(풀 초)',
+      meaning: '찻잎을 증기로 찌고 잎맥을 제거한 뒤 맷돌로 아주 곱게 갈아 물에 타 마시는 가루차입니다.',
+      origin: '중국 송나라의 점다법(點茶法)에서 유래해 12세기 말 일본으로 전해져 다도(茶道) 문화로 정립되었습니다.',
+      example: '수확 전 2~3주간 차광 재배하여 엽록소와 테아닌(감칠맛)이 풍부하고 진한 초록빛을 띱니다.',
+      tip: '노드를 클릭하면 오른쪽 상세 패널에 뜻과 유래가 표시되며, 작은 동그라미(−/+) 버튼을 눌러 하위 가지를 접거나 펼칠 수 있습니다.',
+      children: [
+        // LEFT: 抹 branch
+        {
+          id: 'mal',
+          label: '갈 · 문지를 · 바를 말',
+          hanja: '抹',
+          subtitle: '부수: 扌(손 수)',
+          type: 'kanji-matcha',
+          side: 'left',
+          radical: '扌 (손 수 변) · 총 8획',
+          meaning: '손으로 문지르다, 곱게 갈다, 펴 바르다, 문질러 지우다.',
+          origin: "'손 수(扌)' 변에 '끝 말(末)'이 합쳐진 글자입니다. 손으로 문질러 가루를 내거나 표면에서 깨끗이 없앤다는 뜻에서 다양한 의미로 확장되었습니다.",
+          example: '말소(抹消), 말살(抹殺), 말차(抹茶), 도말(塗抹)',
+          tip: '부수 없이 "가루"를 뜻할 때는 粉末(분말)처럼 末(끝/가루 말)을 씁니다. 抹은 "갈고 문지른다"는 동작의 뉘앙스가 담겨 있습니다.',
+          children: [
+            {
+              id: 'mal-1',
+              label: '① 지우다 · 없애다',
+              hanja: '',
+              subtitle: '문질러 없앰',
+              type: 'category-matcha',
+              meaning: '표면에 적힌 것이나 존재하는 흔적을 문질러 깨끗이 지워 없앤다는 뜻으로 확장된 쓰임입니다.',
+              origin: '법률·행정·일상에서 기록이나 효력을 없앨 때 가장 자주 접하는 의미입니다.',
+              example: '근저당권 말소, 기록을 말살하다',
+              children: [
+                {
+                  id: 'malso',
+                  label: '말소',
+                  hanja: '抹消',
+                  subtitle: '기록·효력을 지움',
+                  type: 'word-matcha',
+                  radical: '抹(지울 말) + 消(사라질 소)',
+                  meaning: '등기부, 호적, 기록 등에 적힌 내용을 지워 그 효력을 없애는 것.',
+                  origin: '표면의 글자를 문질러(抹) 흔적을 사라지게(消) 한다는 데서 온 행정·법률 용어입니다.',
+                  example: '대출을 모두 상환하여 등기부등본의 근저당권을 말소했다. / 주민등록 말소'
+                },
+                {
+                  id: 'malsal',
+                  label: '말살',
+                  hanja: '抹殺',
+                  subtitle: '흔적도 없이 없앰',
+                  type: 'word-matcha',
+                  radical: '抹(지울 말) + 殺(죽일 살)',
+                  meaning: '존재나 기록, 가치 등을 흔적도 남기지 않고 완전히 지워 없애는 것.',
+                  origin: '지울 말(抹)에 강하게 없앤다는 살(殺)이 더해져 매우 철저하고 단호한 소멸을 뜻합니다.',
+                  example: '획일화된 규제가 개인의 개성과 창의성을 말살해서는 안 된다.'
+                },
+                {
+                  id: 'domal-mal-1',
+                  label: '도말',
+                  hanja: '塗抹',
+                  subtitle: '덧칠해 지움 (교차 단어)',
+                  type: 'word-cross',
+                  isCross: true,
+                  crossKey: 'domal',
+                  radical: '塗(칠할 도) + 抹(지울 말)',
+                  meaning: '글자나 그림 위에 먹이나 물감 등을 덧칠해서 지우는 것.',
+                  origin: '칠할 도(塗)와 문질러 지울 말(抹)이 만나 표면의 내용을 덮어 지운다는 뜻을 만듭니다.',
+                  example: '오래된 문서의 일부 구절이 검은 먹으로 도말되어 알아볼 수 없었다.',
+                  tip: '도말(塗抹)은 抹의 "지우다/바르다"와 塗의 "칠하다/바르다" 모두에 연결되는 핵심 교차 어휘입니다.'
+                }
+              ]
+            },
+            {
+              id: 'mal-2',
+              label: '② 바르다 · 칠하다',
+              hanja: '',
+              subtitle: '손으로 펴 바름',
+              type: 'category-matcha',
+              meaning: '손이나 도구를 이용해 물질을 표면에 고르게 문질러 펴 바른다는 뜻입니다.',
+              origin: '의학, 화장품, 향 등 표면에 얇게 도포하는 분야에서 쓰입니다.',
+              example: '혈액 도말 검사, 분말(粉抹)',
+              children: [
+                {
+                  id: 'domal-mal-2',
+                  label: '도말',
+                  hanja: '塗抹',
+                  subtitle: '약·혈액을 얇게 펴 바름',
+                  type: 'word-cross',
+                  isCross: true,
+                  crossKey: 'domal',
+                  radical: '塗(칠할 도) + 抹(바를 말)',
+                  meaning: '약이나 연고를 피부에 얇게 펴 바르거나, 검사를 위해 혈액·세포 등을 유리판(슬라이드)에 얇게 펴 바르는 것.',
+                  origin: '칠할 도(塗)와 바를 말(抹)이 결합하여 고르게 펴 바르는 동작을 강조합니다.',
+                  example: '진단을 위해 슬라이드 글라스에 혈액을 얇게 펴 바르는 혈액 도말 검사를 시행했다.',
+                  tip: '塗의 하위 가지에 있는 도말(塗抹)과 동일한 한자어입니다.'
+                },
+                {
+                  id: 'bunmal',
+                  label: '분말',
+                  hanja: '粉抹',
+                  subtitle: '※ 粉末(가루)과 구별',
+                  type: 'word-matcha',
+                  radical: '粉(가루 분) + 抹(바를 말)',
+                  meaning: '얼굴에 분(화장품)을 바르는 것.',
+                  origin: '화장품을 손으로 문질러 바르는 동작에서 나온 말입니다.',
+                  example: '거울을 보며 가볍게 분말을 했다.',
+                  tip: '주의: 일상에서 자주 쓰는 "가루" 뜻의 분말은 粉末(가루 분 + 끝/가루 말)로, 한자가 완전히 다릅니다!'
+                },
+                {
+                  id: 'malhyang',
+                  label: '말향',
+                  hanja: '抹香',
+                  subtitle: '바르거나 피우는 가루 향',
+                  type: 'word-matcha',
+                  radical: '抹(갈/바를 말) + 香(향기 향)',
+                  meaning: '향나무 등을 곱게 가루로 만들어 몸이나 물건에 바르거나 불에 피우는 향.',
+                  origin: '전통 불교 의식이나 다도에서 곱게 빻은 향가루를 뜻합니다.',
+                  example: '예불을 올리기 전 향로에 은은한 말향을 피웠다.'
+                }
+              ]
+            },
+            {
+              id: 'mal-3',
+              label: '③ 갈다 · 가루 내다',
+              hanja: '',
+              subtitle: '곱게 갈아냄',
+              type: 'category-matcha',
+              meaning: '맷돌이나 손으로 문질러 입자를 아주 곱게 간다는 본래의 가공 방식에서 온 의미입니다.',
+              origin: '차광 재배한 찻잎을 정성껏 갈아낸 말차(抹茶)가 대표적입니다.',
+              example: '말차(抹茶)',
+              children: [
+                {
+                  id: 'matcha-word',
+                  label: '말차',
+                  hanja: '抹茶',
+                  subtitle: '찻잎을 곱게 갈아 만든 차',
+                  type: 'word-matcha',
+                  radical: '抹(갈 말) + 茶(차 차)',
+                  meaning: '차광 재배 후 줄기와 잎맥을 제거한 찻잎(텐차)을 맷돌에 곱게 갈아 만든 차.',
+                  origin: '단순히 부순 가루녹차가 아니라 "정성껏 갈아낸 차"라는 뜻으로 抹 자를 씁니다.',
+                  example: '뜨거운 물에 말차 가루를 넣고 차선(대나무 거품기)으로 저어 부드러운 거품을 낸다.'
+                }
+              ]
+            }
+          ]
+        },
+        // RIGHT: 茶 branch (simple sibling)
+        {
+          id: 'cha',
+          label: '차 차',
+          hanja: '茶',
+          subtitle: '차나무 잎 · 음료',
+          type: 'kanji-matcha',
+          side: 'right',
+          radical: '艹 (초두 머리) · 총 10획',
+          meaning: '차나무의 잎, 또는 그 잎을 우려내거나 타서 마시는 음료.',
+          origin: '위쪽의 풀 초(艹)가 식물임을 나타내고, 아래쪽의 글자가 소리와 나무(木)를 뜻하여 차나무를 가리킵니다.',
+          example: '말차(抹茶), 녹차(綠茶), 홍차(紅茶), 다도(茶道)',
+          tip: '같은 한자라도 한국어에서는 "차" 또는 "다"(다도, 다방) 두 가지 음으로 읽힙니다.'
+        },
+        // RIGHT: 塗 branch
+        {
+          id: 'do',
+          label: '칠할 · 진흙 도',
+          hanja: '塗',
+          subtitle: '부수: 土(흙 토)',
+          type: 'kanji-clay',
+          side: 'right',
+          radical: '土 (흙 토) · 총 13획',
+          meaning: '진흙, 흙을 바르다, 페인트나 약을 칠하다, 덧칠해 지우다.',
+          origin: '위쪽의 涂(물가 진흙 도)에 아래쪽 土(흙 토)가 더해져 진흙을 뜻하게 되었고, 벽에 진흙을 펴 바르던 생활 모습에서 "칠하다·바르다"로 의미가 확장되었습니다.',
+          example: '도장(塗裝), 도료(塗料), 도포(塗布), 도말(塗抹), 도탄(塗炭)',
+          children: [
+            {
+              id: 'do-1',
+              label: '① 칠하다 · 바르다',
+              hanja: '',
+              subtitle: '진흙을 펴 바름에서 확장',
+              type: 'category-clay',
+              meaning: '물체 표면에 도료·연고·먹 등을 고르게 덮어 칠하거나 바른다는 뜻입니다.',
+              origin: '건축·산업(도장, 도료)과 의학·미용(도포, 도말) 등 다양한 분야에 쓰입니다.',
+              example: '자동차 도장 작업, 연고 도포',
+              children: [
+                {
+                  id: 'dojang',
+                  label: '도장',
+                  hanja: '塗裝',
+                  subtitle: '페인트·옻 등을 칠함',
+                  type: 'word-clay',
+                  radical: '塗(칠할 도) + 裝(꾸밀 장)',
+                  meaning: '건물이나 자동차, 가구 등의 표면에 페인트나 옻 등을 칠해 꾸미고 보호하는 일.',
+                  origin: '표면을 칠해서(塗) 보기 좋게 꾸민다(裝)는 뜻입니다.',
+                  example: '부식을 막기 위해 철골 구조물에 방청 도장 작업을 진행했다.'
+                },
+                {
+                  id: 'doryo',
+                  label: '도료',
+                  hanja: '塗料',
+                  subtitle: '칠하는 데 쓰는 재료',
+                  type: 'word-clay',
+                  radical: '塗(칠할 도) + 料(재료 료)',
+                  meaning: '페인트, 니스, 래커 등 물체의 표면에 칠하는 데 사용하는 물질.',
+                  origin: '칠할(塗) 재료(料)를 직역한 산업 용어입니다.',
+                  example: '실내 인테리어에는 냄새가 적은 친환경 수성 도료를 사용했다.'
+                },
+                {
+                  id: 'dopo',
+                  label: '도포',
+                  hanja: '塗布',
+                  subtitle: '약·연고를 얇게 바름',
+                  type: 'word-clay',
+                  radical: '塗(바를 도) + 布(펼 포)',
+                  meaning: '약이나 연고, 화장품 등을 피부나 표면에 얇고 고르게 펴 바르는 것.',
+                  origin: '바를 도(塗)와 펼 포(布)가 만나 넓은 면적에 고르게 펴는 느낌을 줍니다.',
+                  example: '상처 부위를 소독한 뒤 항생제 연고를 얇게 도포하세요.'
+                },
+                {
+                  id: 'domal-do',
+                  label: '도말',
+                  hanja: '塗抹',
+                  subtitle: '덧칠해 지움 / 펴 바름',
+                  type: 'word-cross',
+                  isCross: true,
+                  crossKey: 'domal',
+                  radical: '塗(칠할 도) + 抹(바를/지울 말)',
+                  meaning: '글씨 위에 먹 등을 덧칠해 지우거나, 검사·치료를 위해 약이나 시료를 얇게 펴 바르는 것.',
+                  origin: '塗(칠하다/바르다)와 抹(바르다/지우다) 두 글자가 나란히 결합한 단어입니다.',
+                  example: '혈액 도말 검사 / 문서 도말',
+                  tip: '왼쪽 抹(갈/문지를/바를 말) 가지와 점선으로 연결되어 있습니다.'
+                }
+              ]
+            },
+            {
+              id: 'do-2',
+              label: '② 진흙',
+              hanja: '',
+              subtitle: '본래 의미',
+              type: 'category-clay',
+              meaning: '부수인 土(흙 토)에서 드러나듯, 물기가 많아 질척한 진흙을 뜻하는 본래의 의미입니다.',
+              origin: '고사성어나 관용 표현인 "도탄에 빠지다"에서 생생하게 살아 있습니다.',
+              example: '도탄(塗炭)',
+              children: [
+                {
+                  id: 'dotan',
+                  label: '도탄',
+                  hanja: '塗炭',
+                  subtitle: '진흙과 숯불 속 (비참한 처지)',
+                  type: 'word-clay',
+                  radical: '塗(진흙 도) + 炭(숯 탄)',
+                  meaning: '진흙(塗)과 숯불(炭) 속에 빠진다는 뜻으로, 몹시 어렵고 비참한 처지나 고통을 비유하는 말.',
+                  origin: '『서경(書經)』에서 백성이 폭정으로 고통받는 모습을 비유한 데서 유래했습니다.',
+                  example: '오랜 전란으로 백성들의 삶이 도탄에 빠졌다.'
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    };
+
+    // State
+    const collapsedIds = new Set();
+    let selectedId = 'root';
+    let highlightCross = false;
+    let searchQuery = '';
+    const nodePositions = new Map(); // id -> { x, y, w, h, data, parentId }
+    const nodeMap = new Map();       // id -> data
+
+    // Transform state (Pan & Zoom)
+    let scale = 1;
+    let translateX = 0;
+    let translateY = 0;
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let startTranslateX = 0;
+    let startTranslateY = 0;
+
+    // DOM refs
+    const canvasContainer = document.getElementById('canvas-container');
+    const worldEl = document.getElementById('mindmap-world');
+    const svgEl = document.getElementById('mindmap-svg');
+    const nodesEl = document.getElementById('mindmap-nodes');
+    const detailPanel = document.getElementById('detail-panel');
+    const detailContent = document.getElementById('detail-content');
+    const zoomLevelEl = document.getElementById('zoom-level');
+    const searchInput = document.getElementById('search-input');
+    const searchClear = document.getElementById('search-clear');
+    const searchToast = document.getElementById('search-toast');
+
+    // Index all nodes
+    function indexNodes(node) {
+      nodeMap.set(node.id, node);
+      if (node.children) {
+        node.children.forEach(indexNodes);
+      }
+    }
+    indexNodes(mindmapData);
+
+    // Dimensions per node type
+    function getNodeSize(node) {
+      if (node.type === 'root') return { w: 176, h: 86 };
+      if (node.type.startsWith('kanji')) return { w: 168, h: 74 };
+      if (node.type.startsWith('category')) return { w: 158, h: 52 };
+      return { w: 162, h: 56 };
+    }
+
+    // Calculate subtree height for clean vertical spacing
+    const V_GAP = 16;
+    const H_GAP = 64;
+
+    function computeSubtreeHeight(node) {
+      const size = getNodeSize(node);
+      if (!node.children || node.children.length === 0 || collapsedIds.has(node.id)) {
+        return size.h;
+      }
+      let total = 0;
+      node.children.forEach((child, idx) => {
+        total += computeSubtreeHeight(child);
+        if (idx < node.children.length - 1) total += V_GAP;
+      });
+      return Math.max(size.h, total);
+    }
+
+    // Layout algorithm: Root in center, left children grow left, right children grow right
+    function layoutTree() {
+      nodePositions.clear();
+      const centerX = 1200;
+      const centerY = 620;
+      const rootSize = getNodeSize(mindmapData);
+
+      nodePositions.set(mindmapData.id, {
+        x: centerX,
+        y: centerY,
+        w: rootSize.w,
+        h: rootSize.h,
+        data: mindmapData,
+        parentId: null,
+        side: 'center'
+      });
+
+      if (collapsedIds.has(mindmapData.id)) return;
+
+      const leftChildren = mindmapData.children.filter(c => c.side === 'left');
+      const rightChildren = mindmapData.children.filter(c => c.side === 'right');
+
+      function placeBranch(children, side, parentCenterX, parentCenterY, parentW) {
+        if (!children || children.length === 0) return;
+        const totalH = children.reduce((acc, c, i) => acc + computeSubtreeHeight(c) + (i > 0 ? V_GAP : 0), 0);
+        let curTop = parentCenterY - totalH / 2;
+
+        children.forEach(child => {
+          const chSize = getNodeSize(child);
+          const subH = computeSubtreeHeight(child);
+          const chCenterY = curTop + subH / 2;
+          const chCenterX = side === 'left'
+            ? parentCenterX - parentW / 2 - H_GAP - chSize.w / 2
+            : parentCenterX + parentW / 2 + H_GAP + chSize.w / 2;
+
+          nodePositions.set(child.id, {
+            x: chCenterX,
+            y: chCenterY,
+            w: chSize.w,
+            h: chSize.h,
+            data: child,
+            parentId: child._parentId || null,
+            side
+          });
+
+          if (child.children && child.children.length > 0 && !collapsedIds.has(child.id)) {
+            placeBranch(child.children, side, chCenterX, chCenterY, chSize.w);
+          }
+          curTop += subH + V_GAP;
+        });
+      }
+
+      // Stamp parentId for direct links
+      function stampParents(node) {
+        if (!node.children) return;
+        node.children.forEach(c => {
+          c._parentId = node.id;
+          stampParents(c);
+        });
+      }
+      stampParents(mindmapData);
+
+      placeBranch(leftChildren, 'left', centerX, centerY, rootSize.w);
+      placeBranch(rightChildren, 'right', centerX, centerY, rootSize.w);
+    }
+
+    // Color classes per node type
+    function getNodeClasses(node, isSelected) {
+      let base = 'mindmap-node absolute flex flex-col justify-center items-center text-center rounded-2xl border px-3 py-2 cursor-pointer shadow-sm ';
+      if (node.type === 'root') {
+        base += 'bg-matcha-800 text-hanji-50 border-matcha-900 shadow-lg ';
+      } else if (node.type === 'kanji-matcha') {
+        base += 'bg-matcha-600 text-white border-matcha-700 shadow-md ';
+      } else if (node.type === 'kanji-clay') {
+        base += 'bg-clay-600 text-white border-clay-700 shadow-md ';
+      } else if (node.type === 'category-matcha') {
+        base += 'bg-matcha-100 text-matcha-900 border-matcha-200 hover:bg-matcha-200/70 ';
+      } else if (node.type === 'category-clay') {
+        base += 'bg-clay-100 text-clay-700 border-clay-200 hover:bg-clay-200/70 ';
+      } else if (node.type === 'word-cross') {
+        base += 'bg-gold-100 text-amber-950 border-gold-400 hover:bg-amber-100 ';
+      } else if (node.type === 'word-clay') {
+        base += 'bg-white text-stone-800 border-clay-200 hover:border-clay-500 ';
+      } else {
+        base += 'bg-white text-stone-800 border-matcha-200 hover:border-matcha-500 ';
+      }
+
+      if (isSelected) {
+        base += 'ring-4 ring-matcha-500/35 ';
+      }
+      return base;
+    }
+
+    function matchesSearch(node) {
+      if (!searchQuery) return false;
+      const q = searchQuery.toLowerCase();
+      return (
+        (node.label && node.label.toLowerCase().includes(q)) ||
+        (node.hanja && node.hanja.toLowerCase().includes(q)) ||
+        (node.subtitle && node.subtitle.toLowerCase().includes(q)) ||
+        (node.meaning && node.meaning.toLowerCase().includes(q))
+      );
+    }
+
+    // Render SVG links & HTML nodes
+    function renderMindmap() {
+      layoutTree();
+      svgEl.innerHTML = '';
+      nodesEl.innerHTML = '';
+
+      const NS = 'http://www.w3.org/2000/svg';
+
+      // 1. Draw standard tree Bezier curves
+      nodePositions.forEach((pos) => {
+        if (!pos.parentId || !nodePositions.has(pos.parentId)) return;
+        const pPos = nodePositions.get(pos.parentId);
+
+        const isLeft = pos.side === 'left';
+        const x1 = isLeft ? pPos.x - pPos.w / 2 : pPos.x + pPos.w / 2;
+        const y1 = pPos.y;
+        const x2 = isLeft ? pos.x + pos.w / 2 : pos.x - pos.w / 2;
+        const y2 = pos.y;
+        const mx = (x1 + x2) / 2;
+
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`);
+        path.classList.add('link-path');
+
+        const isClayBranch = pos.data.type.includes('clay') || (pos.data.id === 'domal-do');
+        path.setAttribute('stroke', isClayBranch ? '#C7A38E' : '#8BAE8F');
+        path.setAttribute('stroke-width', pos.data.type.startsWith('kanji') ? '2.8' : '2');
+        if (pos.data.type === 'word-cross' && highlightCross) {
+          path.setAttribute('stroke', '#D49E35');
+          path.setAttribute('stroke-width', '3');
+        }
+        svgEl.appendChild(path);
+      });
+
+      // 2. Draw subtle dashed cross-link between 도말(塗抹) nodes if visible
+      const domalNodes = ['domal-mal-1', 'domal-mal-2', 'domal-do']
+        .map(id => nodePositions.get(id))
+        .filter(Boolean);
+
+      if (domalNodes.length >= 2) {
+        const rightDomal = nodePositions.get('domal-do');
+        const leftCandidates = ['domal-mal-1', 'domal-mal-2']
+          .map(id => nodePositions.get(id))
+          .filter(Boolean);
+
+        if (rightDomal && leftCandidates.length > 0) {
+          leftCandidates.forEach(leftDomal => {
+            const path = document.createElementNS(NS, 'path');
+            const x1 = leftDomal.x + leftDomal.w / 2;
+            const y1 = leftDomal.y;
+            const x2 = rightDomal.x - rightDomal.w / 2;
+            const y2 = rightDomal.y;
+            const archY = Math.min(y1, y2) - (highlightCross ? 140 : 110);
+
+            path.setAttribute('d', `M ${x1} ${y1} C ${x1 + 180} ${archY}, ${x2 - 180} ${archY}, ${x2} ${y2}`);
+            path.classList.add('cross-link-path');
+            path.setAttribute('stroke', '#D49E35');
+            path.setAttribute('stroke-width', highlightCross ? '3' : '1.6');
+            path.setAttribute('opacity', highlightCross ? '0.95' : '0.45');
+            svgEl.appendChild(path);
+          });
+        }
+      }
+
+      // 3. Draw HTML nodes
+      let matchCount = 0;
+      nodePositions.forEach((pos) => {
+        const node = pos.data;
+        const isSelected = node.id === selectedId;
+        const isMatch = matchesSearch(node);
+        if (isMatch) matchCount++;
+
+        const el = document.createElement('div');
+        el.style.left = `${pos.x - pos.w / 2}px`;
+        el.style.top = `${pos.y - pos.h / 2}px`;
+        el.style.width = `${pos.w}px`;
+        el.style.height = `${pos.h}px`;
+        el.className = getNodeClasses(node, isSelected);
+
+        if (highlightCross && node.isCross) el.classList.add('cross-highlight');
+        if (isMatch) el.classList.add('search-match');
+
+        // Content markup
+        if (node.type === 'root') {
+          el.innerHTML = `
+            <span class="font-serif text-2xl font-bold tracking-wider leading-none">${node.hanja}</span>
+            <span class="text-xs font-medium text-matcha-100 mt-1">${node.label} · ${node.subtitle}</span>
+          `;
+        } else if (node.type.startsWith('kanji')) {
+          el.innerHTML = `
+            <span class="font-serif text-xl font-bold leading-none">${node.hanja}</span>
+            <span class="text-[11px] font-semibold opacity-95 mt-1 truncate max-w-full">${node.label}</span>
+            <span class="text-[10px] opacity-80 leading-tight">${node.subtitle}</span>
+          `;
+        } else if (node.type.startsWith('category')) {
+          el.innerHTML = `
+            <span class="text-xs font-bold leading-tight">${node.label}</span>
+            <span class="text-[10px] opacity-75 mt-0.5">${node.subtitle}</span>
+          `;
+        } else {
+          el.innerHTML = `
+            <div class="flex items-center gap-1.5 leading-none">
+              <span class="text-sm font-bold">${node.label}</span>
+              <span class="font-serif text-sm font-semibold ${node.isCross ? 'text-amber-700' : 'text-matcha-700'}">${node.hanja}</span>
+            </div>
+            <span class="text-[10px] text-stone-500 mt-1 truncate max-w-full">${node.subtitle}</span>
+          `;
+        }
+
+        // Cross badge
+        if (node.isCross) {
+          const badge = document.createElement('span');
+          badge.className = 'absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-gold-400 text-white text-[9px] font-bold shadow-sm';
+          badge.textContent = '교차';
+          el.appendChild(badge);
+        }
+
+        // Node click -> Select & show detail
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectedId = node.id;
+          renderDetailPanel(node);
+          renderMindmap();
+          // Open bottom drawer on mobile
+          if (window.innerWidth < 1024) {
+            detailPanel.classList.remove('translate-y-full');
+          }
+        });
+
+        // Collapse/Expand toggle button if has children
+        if (node.children && node.children.length > 0 && node.type !== 'root') {
+          const isCollapsed = collapsedIds.has(node.id);
+          const btn = document.createElement('button');
+          btn.title = isCollapsed ? '펼치기' : '접기';
+          btn.className = `
+            absolute top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border text-[11px] font-bold
+            flex items-center justify-center shadow-sm transition z-20
+            ${pos.side === 'left' ? '-left-2.5' : '-right-2.5'}
+            ${isCollapsed ? 'bg-matcha-700 text-white border-matcha-800' : 'bg-white text-stone-600 border-stone-300 hover:bg-hanji-200'}
+          `;
+          btn.textContent = isCollapsed ? '+' : '−';
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (collapsedIds.has(node.id)) {
+              collapsedIds.delete(node.id);
+            } else {
+              collapsedIds.add(node.id);
+            }
+            renderMindmap();
+          });
+          el.appendChild(btn);
+        }
+
+        nodesEl.appendChild(el);
+      });
+
+      // Update search toast
+      if (searchQuery) {
+        searchToast.classList.remove('hidden');
+        searchToast.textContent = matchCount > 0
+          ? `"${searchQuery}" 검색 결과: ${matchCount}개 노드가 강조되었습니다.`
+          : `"${searchQuery}"와 일치하는 노드가 없습니다.`;
+      } else {
+        searchToast.classList.add('hidden');
+      }
+    }
+
+    // Render Right Detail Panel
+    function renderDetailPanel(node) {
+      const badgeColor = node.type.includes('clay')
+        ? 'bg-clay-100 text-clay-700 border-clay-200'
+        : node.isCross
+          ? 'bg-gold-100 text-gold-600 border-gold-400/50'
+          : 'bg-matcha-100 text-matcha-800 border-matcha-200';
+
+      const typeLabel = node.type === 'root' ? '중심 주제'
+        : node.type.startsWith('kanji') ? '핵심 한자'
+        : node.type.startsWith('category') ? '의미 갈래'
+        : node.isCross ? '교차 연결 어휘'
+        : '관련 어휘';
+
+      detailContent.innerHTML = `
+        <div class="space-y-4">
+          <!-- Title Card -->
+          <div class="bg-white rounded-2xl border border-hanji-300 p-4 shadow-sm">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="inline-block px-2 py-0.5 text-[10px] font-bold rounded-full border ${badgeColor} mb-2">
+                  ${typeLabel}
+                </span>
+                <h3 class="text-xl font-bold text-stone-900 flex items-baseline gap-2">
+                  <span>${node.label}</span>
+                  ${node.hanja ? `<span class="font-serif text-2xl font-bold text-matcha-700">${node.hanja}</span>` : ''}
+                </h3>
+                ${node.subtitle ? `<p class="text-xs text-stone-500 mt-1">${node.subtitle}</p>` : ''}
+              </div>
+            </div>
+            ${node.radical ? `
+              <div class="mt-3 pt-3 border-t border-hanji-200 flex items-center gap-2 text-xs">
+                <span class="text-stone-400 font-medium">구성 · 부수</span>
+                <span class="font-semibold text-stone-700">${node.radical}</span>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Meaning -->
+          ${node.meaning ? `
+            <div class="space-y-1.5">
+              <h4 class="text-xs font-bold text-matcha-800 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-matcha-600"></span> 뜻과 의미
+              </h4>
+              <p class="text-sm text-stone-700 leading-relaxed bg-white/80 rounded-xl p-3 border border-hanji-200">
+                ${node.meaning}
+              </p>
+            </div>
+          ` : ''}
+
+          <!-- Origin / Expansion -->
+          ${node.origin ? `
+            <div class="space-y-1.5">
+              <h4 class="text-xs font-bold text-clay-700 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-clay-500"></span> 유래 · 의미 확장
+              </h4>
+              <p class="text-sm text-stone-700 leading-relaxed bg-white/80 rounded-xl p-3 border border-hanji-200">
+                ${node.origin}
+              </p>
+            </div>
+          ` : ''}
+
+          <!-- Examples -->
+          ${node.example ? `
+            <div class="space-y-1.5">
+              <h4 class="text-xs font-bold text-stone-700 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-stone-500"></span> 예문 · 활용
+              </h4>
+              <p class="text-sm text-stone-700 leading-relaxed bg-hanji-100 rounded-xl p-3 border border-hanji-300">
+                ${node.example}
+              </p>
+            </div>
+          ` : ''}
+
+          <!-- Tip / Cross-link note -->
+          ${node.tip ? `
+            <div class="bg-gold-100/80 border border-gold-400/40 rounded-xl p-3 text-xs text-amber-950 leading-relaxed flex gap-2">
+              <span class="font-bold text-gold-600 shrink-0">TIP</span>
+              <span>${node.tip}</span>
+            </div>
+          ` : ''}
+
+          <!-- Quick Jump for Cross-linked 도말 -->
+          ${node.isCross ? `
+            <div class="pt-2 border-t border-hanji-200">
+              <p class="text-[11px] text-stone-500 mb-2">함께 연결된 노드 바로가기</p>
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="focusNode('mal')" class="px-2.5 py-1 text-xs rounded-lg bg-matcha-100 text-matcha-800 font-medium hover:bg-matcha-200 transition">抹 (갈 말)</button>
+                <button onclick="focusNode('do')" class="px-2.5 py-1 text-xs rounded-lg bg-clay-100 text-clay-700 font-medium hover:bg-clay-200 transition">塗 (칠할 도)</button>
+                <button onclick="focusNode('domal-do')" class="px-2.5 py-1 text-xs rounded-lg bg-gold-100 text-gold-600 font-medium hover:bg-amber-200 transition">塗 쪽 도말(塗抹)</button>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // Transform helper
+    function applyTransform() {
+      worldEl.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
+      zoomLevelEl.textContent = `${Math.round(scale * 100)}%`;
+    }
+
+    // Fit entire tree to view
+    function fitToView() {
+      const rect = canvasContainer.getBoundingClientRect();
+      if (nodePositions.size === 0) return;
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      nodePositions.forEach(p => {
+        minX = Math.min(minX, p.x - p.w / 2);
+        maxX = Math.max(maxX, p.x + p.w / 2);
+        minY = Math.min(minY, p.y - p.h / 2);
+        maxY = Math.max(maxY, p.y + p.h / 2);
+      });
+
+      const contentW = maxX - minX + 120;
+      const contentH = maxY - minY + 120;
+      const fitScale = Math.min(rect.width / contentW, rect.height / contentH, 1.05);
+      scale = Math.max(0.45, fitScale);
+
+      const centerX = (minX + maxX) / 2;
+      const centerY = (minY + maxY) / 2;
+      translateX = rect.width / 2 - centerX * scale;
+      translateY = rect.height / 2 - centerY * scale;
+      applyTransform();
+    }
+
+    // Focus specific node smoothly
+    window.focusNode = function(id) {
+      collapsedIds.clear();
+      selectedId = id;
+      renderMindmap();
+      const node = nodeMap.get(id);
+      if (node) renderDetailPanel(node);
+
+      const pos = nodePositions.get(id);
+      if (pos) {
+        const rect = canvasContainer.getBoundingClientRect();
+        scale = Math.max(scale, 0.9);
+        translateX = rect.width / 2 - pos.x * scale;
+        translateY = rect.height / 2 - pos.y * scale;
+        applyTransform();
+      }
+    };
+
+    // Pan & Zoom Events
+    canvasContainer.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      isDragging = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      startTranslateX = translateX;
+      startTranslateY = translateY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      translateX = startTranslateX + (e.clientX - dragStartX);
+      translateY = startTranslateY + (e.clientY - dragStartY);
+      applyTransform();
+    });
+
+    window.addEventListener('mouseup', () => {
+      isDragging = false;
+    });
+
+    // Touch pan support
+    canvasContainer.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        isDragging = true;
+        dragStartX = e.touches[0].clientX;
+        dragStartY = e.touches[0].clientY;
+        startTranslateX = translateX;
+        startTranslateY = translateY;
+      }
+    }, { passive: true });
+
+    canvasContainer.addEventListener('touchmove', (e) => {
+      if (!isDragging || e.touches.length !== 1) return;
+      translateX = startTranslateX + (e.touches[0].clientX - dragStartX);
+      translateY = startTranslateY + (e.touches[0].clientY - dragStartY);
+      applyTransform();
+    }, { passive: true });
+
+    canvasContainer.addEventListener('touchend', () => {
+      isDragging = false;
+    });
+
+    // Wheel Zoom
+    canvasContainer.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = canvasContainer.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      const delta = e.deltaY < 0 ? 1.1 : 0.9;
+      const newScale = Math.min(2.0, Math.max(0.35, scale * delta));
+
+      // Keep cursor point anchored
+      translateX = mouseX - (mouseX - translateX) * (newScale / scale);
+      translateY = mouseY - (mouseY - translateY) * (newScale / scale);
+      scale = newScale;
+      applyTransform();
+    }, { passive: false });
+
+    // Toolbar buttons
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+      const rect = canvasContainer.getBoundingClientRect();
+      const cx = rect.width / 2, cy = rect.height / 2;
+      const newScale = Math.min(2.0, scale * 1.15);
+      translateX = cx - (cx - translateX) * (newScale / scale);
+      translateY = cy - (cy - translateY) * (newScale / scale);
+      scale = newScale;
+      applyTransform();
+    });
+
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+      const rect = canvasContainer.getBoundingClientRect();
+      const cx = rect.width / 2, cy = rect.height / 2;
+      const newScale = Math.max(0.35, scale * 0.85);
+      translateX = cx - (cx - translateX) * (newScale / scale);
+      translateY = cy - (cy - translateY) * (newScale / scale);
+      scale = newScale;
+      applyTransform();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', fitToView);
+
+    document.getElementById('btn-expand-all').addEventListener('click', () => {
+      collapsedIds.clear();
+      renderMindmap();
+      fitToView();
+    });
+
+    document.getElementById('btn-collapse-all').addEventListener('click', () => {
+      collapsedIds.clear();
+      ['mal-1', 'mal-2', 'mal-3', 'do-1', 'do-2'].forEach(id => collapsedIds.add(id));
+      renderMindmap();
+      fitToView();
+    });
+
+    document.getElementById('btn-domal').addEventListener('click', (e) => {
+      highlightCross = !highlightCross;
+      const btn = e.currentTarget;
+      btn.classList.toggle('ring-2', highlightCross);
+      btn.classList.toggle('ring-gold-400', highlightCross);
+      if (highlightCross) {
+        collapsedIds.clear();
+        selectedId = 'domal-mal-1';
+        renderDetailPanel(nodeMap.get('domal-mal-1'));
+      }
+      renderMindmap();
+      if (highlightCross) fitToView();
+    });
+
+    // Search
+    searchInput.addEventListener('input', (e) => {
+      searchQuery = e.target.value.trim();
+      searchClear.classList.toggle('hidden', !searchQuery);
+      if (searchQuery) collapsedIds.clear();
+      renderMindmap();
+    });
+
+    searchClear.addEventListener('click', () => {
+      searchInput.value = '';
+      searchQuery = '';
+      searchClear.classList.add('hidden');
+      renderMindmap();
+    });
+
+    // Mobile drawer toggle
+    document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+      detailPanel.classList.toggle('translate-y-full');
+    });
+    document.getElementById('btn-close-panel').addEventListener('click', () => {
+      detailPanel.classList.add('translate-y-full');
+    });
+
+    // Init
+    window.addEventListener('resize', () => {
+      renderMindmap();
+    });
+
+    renderMindmap();
+    renderDetailPanel(mindmapData);
+    requestAnimationFrame(fitToView);
+  </script>
 </body>
 </html>
