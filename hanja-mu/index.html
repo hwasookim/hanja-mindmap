@@ -1,0 +1,2080 @@
+<!DOCTYPE html>
+<html lang="ko"><head><script data-bard-client-injected="true">
+  document.addEventListener('input', (event) => {
+    if (event.target && (event.target.isContentEditable || event.target.hasAttribute('contenteditable'))) {
+      const clonedDoc = document.cloneNode(true);
+      const injectedScripts = clonedDoc.querySelectorAll('[data-bard-client-injected="true"]');
+      injectedScripts.forEach(el => el.remove());
+      window.parent.postMessage({
+        type: 'inlineEdit',
+        html: '<!DOCTYPE html>\n' + clonedDoc.documentElement.outerHTML
+      }, '*');
+    }
+  });
+</script><script data-bard-client-injected="true">(function(){'use strict';window.addEventListener("message",a=>{a.data&&a.data.type==="SUPPLEMENTAL_DATA_UPDATE"&&window.dispatchEvent(new CustomEvent("supplementaldataupdate",{detail:a.data.data}))});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const SCROLL_KEYS = new Set([
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+    ' ', 'Spacebar', 'PageUp', 'PageDown', 'Home', 'End',
+  ]);
+  const HORIZONTAL_KEYS = new Set(['ArrowLeft', 'ArrowRight']);
+
+  function isTextEntryTarget(target) {
+    if (!target) return false;
+    const tagName = target.tagName;
+    return tagName === 'INPUT' || tagName === 'TEXTAREA' ||
+        tagName === 'SELECT' || target.isContentEditable === true;
+  }
+
+  // An element absorbs the key only if it both overflows on the axis being
+  // scrolled and is configured to scroll on that axis. The cheap dimension
+  // test runs first because getComputedStyle forces a style recalc, and this
+  // runs on every keypress. Each axis is read from its own longhand: the
+  // 'overflow' shorthand serializes as two values when the axes differ, which
+  // is the common 'overflow-x: hidden; overflow-y: auto' pane.
+  function canScroll(node, horizontal) {
+    const overflows = horizontal ? node.scrollWidth > node.clientWidth
+                                 : node.scrollHeight > node.clientHeight;
+    if (!overflows) return false;
+    const style = window.getComputedStyle(node);
+    const overflow = horizontal ? style.overflowX : style.overflowY;
+    return overflow === 'auto' || overflow === 'scroll';
+  }
+
+  // Walks up from the event target so nested scrollers keep their behavior.
+  // <body> is included because pages that pin the root height make it the
+  // scroll container.
+  function hasScrollableAncestor(target, horizontal) {
+    let node = target;
+    while (node && node !== document.documentElement) {
+      if (canScroll(node, horizontal)) return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  function rootCanScroll(horizontal) {
+    const scroller = document.scrollingElement || document.documentElement;
+    if (!scroller) return false;
+    // Tolerate a pixel of rounding so subpixel layouts do not look scrollable.
+    return horizontal ? scroller.scrollWidth > window.innerWidth + 1
+                      : scroller.scrollHeight > window.innerHeight + 1;
+  }
+
+  window.addEventListener('keydown', function(event) {
+    if (!SCROLL_KEYS.has(event.key)) return;
+    if (event.defaultPrevented) return;
+    // Alt and Meta turn arrows into browser history navigation, and Ctrl is
+    // reserved for shortcuts, so none of them are scroll intent.
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+
+    const target = event.target;
+    if (isTextEntryTarget(target)) return;
+
+    // Anything that can still absorb the scroll gets to keep it.
+    const horizontal = HORIZONTAL_KEYS.has(event.key);
+    if (rootCanScroll(horizontal)) return;
+    if (hasScrollableAncestor(target, horizontal)) return;
+
+    event.preventDefault();
+  }, {capture: true, passive: false});
+})();</script><script data-bard-client-injected="true">
+let realOriginalGetUserMedia = null;
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  realOriginalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+}
+
+(function() {
+  if (navigator.mediaDevices && navigator.mediaDevices.__proto__) {
+    try {
+      Object.defineProperty(navigator.mediaDevices.__proto__, 'getUserMedia', {
+        get: function() {
+          return undefined; // Or throw an error
+        },
+        configurable: false
+      });
+    } catch (error) {
+      console.error("Error defining prototype getter:", error);
+    }
+  }
+})();
+
+(function() {
+  const pendingMediaResolvers = {};
+  let nextMediaPromiseId = 0;
+
+  function requestMediaPermissions(constraints) {
+    const mediaPromiseId = nextMediaPromiseId++;
+    const promise = new Promise((resolve, reject) => {
+      pendingMediaResolvers[mediaPromiseId] = (granted) => {
+        delete pendingMediaResolvers[mediaPromiseId];
+        resolve(granted);
+      };
+    });
+
+    window.parent.postMessage({
+      type: 'requestMediaPermission',
+      constraints: constraints,
+      promiseId: mediaPromiseId,
+    }, '*');
+
+    return promise;
+  }
+
+  let originalGetUserMedia = realOriginalGetUserMedia;
+
+  function interceptGetUserMedia() {
+    if (navigator.mediaDevices) {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: function(constraints) {
+          return requestMediaPermissions(constraints).then((granted) => {
+            if (granted) {
+              if (originalGetUserMedia) {
+                return originalGetUserMedia(constraints);
+              } else {
+                throw new Error("Original getUserMedia not available.");
+              }
+            } else {
+              throw new DOMException('Permission denied', 'NotAllowedError');
+            }
+          });
+        },
+        writable: false,
+        configurable: false
+      });
+    }
+  }
+
+  interceptGetUserMedia();
+
+  const observer = new MutationObserver(function(mutationsList, observer) {
+    for (const mutation of mutationsList) {
+      if (mutation.type === 'reconfigured' && mutation.name === 'getUserMedia' && mutation.object === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'attributes' && mutation.attributeName === 'getUserMedia' && mutation.target === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'childList' && mutation.addedNodes) {
+        mutation.addedNodes.forEach(node => {
+          if (node === navigator.mediaDevices) {
+            interceptGetUserMedia();
+          }
+        });
+      }
+    }
+  });
+
+  function interceptSpeechRecognition() {
+    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+      return;
+    }
+
+    const OriginalSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    const SpeechRecognitionWrapper = function(...args) {
+      const recognizer = new OriginalSpeechRecognition(...args);
+      const originalStart = recognizer.start.bind(recognizer);
+
+      recognizer.start = function() {
+        requestMediaPermissions({ audio: true }).then(granted => {
+          if (granted) {
+            originalStart();
+          } else {
+            const errorEvent = new SpeechRecognitionErrorEvent('error');
+            errorEvent.error = 'not-allowed'; // This is the standard error for permission denial.
+            recognizer.dispatchEvent(errorEvent);
+          }
+        });
+      };
+
+      return recognizer;
+    };
+
+    SpeechRecognitionWrapper.prototype = OriginalSpeechRecognition.prototype;
+    SpeechRecognitionWrapper.prototype.constructor = SpeechRecognitionWrapper;
+
+    if (window.SpeechRecognition) {
+      window.SpeechRecognition = SpeechRecognitionWrapper;
+    }
+    if (window.webkitSpeechRecognition) {
+      window.webkitSpeechRecognition = SpeechRecognitionWrapper;
+    }
+  }
+
+  interceptSpeechRecognition();
+
+  window.addEventListener('message', function(event) {
+    if (event.data) {
+      if (event.data.type === 'resolveMediaPermission') {
+        const { promiseId, granted } = event.data;
+        if (pendingMediaResolvers[promiseId]) {
+          pendingMediaResolvers[promiseId](granted);
+        }
+      }
+    }
+  });
+
+})();</script><script ws-interception-config="{&quot;parentOrigin&quot;:&quot;https://gemini.google.com&quot;,&quot;proxiedDomains&quot;:[]}" data-bard-client-injected="true">(function(){'use strict';var u=typeof Object.defineProperties=="function"?Object.defineProperty:function(b,d,e){if(b==Array.prototype||b==Object.prototype)return b;b[d]=e.value;return b};function v(b){b=["object"==typeof globalThis&&globalThis,b,"object"==typeof window&&window,"object"==typeof self&&self,"object"==typeof global&&global];for(var d=0;d<b.length;++d){var e=b[d];if(e&&e.Math==Math)return e}throw Error("Cannot find global object");}var w=v(this);
+function y(b,d){if(d)a:{var e=w;b=b.split(".");for(var h=0;h<b.length-1;h++){var k=b[h];if(!(k in e))break a;e=e[k]}b=b[b.length-1];h=e[b];d=d(h);d!=h&&d!=null&&u(e,b,{configurable:!0,writable:!0,value:d})}}function z(b){function d(h){return b.next(h)}function e(h){return b.throw(h)}return new Promise(function(h,k){function m(n){n.done?h(n.value):Promise.resolve(n.value).then(d,e).then(m,k)}m(b.next())})}y("globalThis",function(b){return b||w});/*
+
+ Copyright The Closure Library Authors.
+ SPDX-License-Identifier: Apache-2.0
+*/
+function A(b,d){function e(){}e.prototype=d.prototype;b.i=d.prototype;b.prototype=new e;b.prototype.constructor=b;b.h=function(h,k,m){for(var n=Array(arguments.length-2),p=2;p<arguments.length;p++)n[p-2]=arguments[p];return d.prototype[k].apply(h,n)}};function B(b,d,e="*"){function h(a){if(typeof a==="string")return F.encode(a).buffer;if(a instanceof ArrayBuffer)return a.slice(0);if(ArrayBuffer.isView(a))return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);throw Error("Invalid data type");}function k(a){a=h(a);var f={type:"send",data:new Uint8Array(a)},g;(g=r)==null||g.postMessage(f,[a])}function m(){if(!r)throw Error("Data port not captured yet.");r.onmessage=a=>{if(a.data.type==="message"){a=new MessageEvent("message",{data:G.decode(a.data.data)});
+let f;(f=c.onmessage)==null||f.call(c,a);c.dispatchEvent(a)}}}function n(){if(!t)throw Error("Control port not captured yet.");t.onmessage=a=>{switch(a.data.type){case "open":l=1;var f=new Event("open"),g;(g=c.onopen)==null||g.call(c,f);c.dispatchEvent(f);q.forEach(H=>{k(H)});q=[];break;case "close":g=a.data;l=3;g=new CloseEvent("close",{code:g.code,reason:g.reason,wasClean:g.wasClean});(f=c.onclose)==null||f.call(c,g);c.dispatchEvent(g);break;case "error":l=3;f=new Event("error");let x;(x=c.onerror)==
+null||x.call(c,f);c.dispatchEvent(f)}}}function p(a){return z(function*(){var f=new MessageChannel;t=f.port1;var g=new MessageChannel;r=g.port1;n();m();window.parent.postMessage({type:"websocket_open",portOrdering:["control","data"],url:b,protocols:a||[],connectionId:I},e,[f.port2,g.port2])}())}var c=Reflect.construct(EventTarget,[],new.target);c.CONNECTING=0;c.OPEN=1;c.CLOSING=2;c.CLOSED=3;c.url=b;c.binaryType="arraybuffer";c.protocol="";c.extensions="";var l=0,t=null,r=null,q=[],F=new TextEncoder,
+G=new TextDecoder;c.onopen=null;c.onmessage=null;c.onclose=null;c.onerror=null;Object.defineProperty(c,"readyState",{get:()=>l,enumerable:!0,configurable:!0});Object.defineProperty(c,"bufferedAmount",{get:()=>{var a=0;q.forEach(f=>{a+=typeof f==="string"?f.length:f.byteLength});return a},enumerable:!0,configurable:!0});var I=function(){var a;return((a=globalThis.crypto)==null?0:a.randomUUID)?globalThis.crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,f=>{var g=Math.random()*
+16|0;return(f==="x"?g:g&3|8).toString(16)})}();c.send=a=>{if(l===1)a instanceof Blob?a.arrayBuffer().then(f=>{k(f)}):k(a);else if(l===0)if(typeof a==="string")q.push(a);else if(a instanceof ArrayBuffer||ArrayBuffer.isView(a))q.push(h(a));else throw Error("Sending Blob is not supported before the connection is open.");else console.debug("WebSocket send called in CLOSING or CLOSED state; ignored.")};c.close=(a=1E3,f="")=>{if(l!==2&&l!==3){l=2;a={type:"close",code:a,reason:f,wasClean:a===1E3};var g;
+(g=t)==null||g.postMessage(a)}};Promise.resolve().then(()=>p(d));return c}A(B,EventTarget);var C=document.currentScript,D=C==null?void 0:C.getAttribute("ws-interception-config");if(!D)throw Error("WebSocket Interceptor: Missing ws-interception-config attribute in the script tag.");var E=JSON.parse(D);if(!E.parentOrigin||typeof E.parentOrigin!=="string")throw Error("WebSocket Interceptor: Invalid parentOrigin in ws-interception-config");
+(function(b){var d=Object.getOwnPropertyDescriptor(window,"WebSocket");if(!d||d.writable||d.configurable)d=Object.assign(function(e,h){try{let k=(new URL(e)).hostname;if(b.proxiedDomains.some(m=>k===m||k.endsWith(`.${m}`)))return new B(e,h,b.parentOrigin)}catch(k){throw window.parent.postMessage({type:"websocket_blocked",url:e,reason:"blocked_invalid_url"},b.parentOrigin),new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");}window.parent.postMessage({type:"websocket_blocked",
+url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");},{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3}),Object.defineProperty(window,"WebSocket",{value:d,writable:!1,configurable:!1})})({proxiedDomains:E.proxiedDomains||[],parentOrigin:E.parentOrigin});}).call(this);
+</script><script data-bard-client-injected="true">((function(modelInformation) {
+  const originalFetch = window.fetch;
+  // TODO: b/421908508 - Move these out of the script and match all generative AI model calls.
+  let googleLlmBaseApiUrls = [
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':streamGenerateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageEditModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageTransformModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.ttsModelName + ':generateContent',
+  ];
+  modelInformation.deprecatedTextModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+    );
+  });
+  modelInformation.deprecatedImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predict',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predictLongRunning',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedGenerateImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedImageTransformModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+
+  const pendingFetchResolvers = {};
+  let nextPromiseId = 0;
+
+  function handleStringInput(input, optionsArgument) {
+    const actualUrl = input;
+    const fetchCallArgs = [actualUrl, optionsArgument];
+    const effectiveOptions = optionsArgument || {};
+    const bodyForApiKeyCheck = effectiveOptions.body;
+    const bodyForPostMessage = effectiveOptions.body;
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  function handleRequestInput(input, optionsArgument) {
+    const actualUrl = input.url;
+    const fetchCallArgs = [input, optionsArgument];
+    const effectiveOptions = { method: input.method, headers: new Headers(input.headers) };
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (optionsArgument) {
+      if (optionsArgument.method) effectiveOptions.method = optionsArgument.method;
+      if (optionsArgument.headers) effectiveOptions.headers = new Headers(optionsArgument.headers);
+      if ('body' in optionsArgument) {
+        bodyForApiKeyCheck = optionsArgument.body;
+        bodyForPostMessage = optionsArgument.body;
+      } else {
+        bodyForApiKeyCheck = undefined;
+        bodyForPostMessage = input.body;
+      }
+    } else {
+      bodyForApiKeyCheck = undefined;
+      bodyForPostMessage = input.body;
+    }
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  window.fetch = function(input, optionsArgument) {
+    let actualUrl;
+    let fetchCallArgs;
+    let effectiveOptions = {};
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (typeof input === 'string') {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleStringInput(input, optionsArgument));
+    } else if (input instanceof Request) {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleRequestInput(input, optionsArgument));
+    } else {
+      return originalFetch.apply(window, [input, optionsArgument]);
+    }
+
+    effectiveOptions.method = effectiveOptions.method || 'GET';
+    if (!effectiveOptions.headers) {
+      effectiveOptions.headers = new Headers();
+    }
+
+
+    if (typeof actualUrl === 'string' && googleLlmBaseApiUrls.some((url) => actualUrl.startsWith(url))) {
+      let apiKeyIsNull = true;
+
+      const regex = new RegExp("models/([^:]+)");
+      const modelNameMatch = actualUrl.match(regex);
+      const modelName = modelNameMatch ? modelNameMatch[1] : 'unspecified';
+
+
+      try {
+        const urlObject = new URL(actualUrl);  // Use URL object for robust parsing
+        const apiKeyParam = urlObject.searchParams.get('key');
+        if (apiKeyParam) {
+          apiKeyIsNull = false;
+        }
+      } catch (e) {
+        // Continue checks even if URL parsing fails
+      }
+
+      if (apiKeyIsNull && effectiveOptions.headers) {
+        const h = new Headers(effectiveOptions.headers);
+        const apiKeyHeaderValue = h.get('X-API-Key') || h.get('x-api-key');
+        if (apiKeyHeaderValue) {
+          apiKeyIsNull = false;
+          return originalFetch.apply(window, fetchCallArgs);
+        }
+      }
+
+      if (apiKeyIsNull && effectiveOptions.method && ['POST', 'PUT', 'PATCH'].includes(effectiveOptions.method.toUpperCase()) && typeof bodyForApiKeyCheck === 'string') {
+        try {
+          const bodyData = JSON.parse(bodyForApiKeyCheck);
+          if (bodyData && bodyData.apiKey) {
+            apiKeyIsNull = false;
+            return originalFetch.apply(window, fetchCallArgs);
+          }
+        } catch (e) {
+          // Ignore JSON parsing errors
+        }
+      }
+
+      if(apiKeyIsNull) {
+        const promiseId = nextPromiseId++;
+        const promise = new Promise((resolve) => {
+          pendingFetchResolvers[promiseId] = (resolvedResponse) => {
+            delete pendingFetchResolvers[promiseId];
+            resolve(resolvedResponse);
+          };
+        });
+
+        let serializedBodyForPostMessage;
+        if (typeof bodyForPostMessage === 'string' || bodyForPostMessage == null) {
+            serializedBodyForPostMessage = bodyForPostMessage;
+        } else if (bodyForPostMessage instanceof ReadableStream) {
+            serializedBodyForPostMessage = null;
+        } else {
+            try {
+                serializedBodyForPostMessage = JSON.stringify(bodyForPostMessage);
+            } catch (e) {
+                serializedBodyForPostMessage = null;
+            }
+        }
+
+        const messageOptions = {
+            method: effectiveOptions.method,
+            headers: Object.fromEntries(new Headers(effectiveOptions.headers).entries()),
+            body: serializedBodyForPostMessage
+        };
+
+        window.parent.postMessage({
+          type: 'requestFetch',
+          url: actualUrl,
+          modelName: modelName,
+          options: messageOptions,
+          promiseId: promiseId,
+        }, '*');
+
+        return promise;
+      }
+      return originalFetch.apply(window, fetchCallArgs);
+    }
+    return originalFetch.apply(window, fetchCallArgs);
+  };
+
+  window.addEventListener('message', function(event) {
+    if (event.data && event.data.type === 'resolveFetch') {
+      const { promiseId, response } = event.data;
+      if (pendingFetchResolvers[promiseId]) {
+        try {
+          const reconstructedResponse = new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: new Headers(response.headers),
+          });
+          pendingFetchResolvers[promiseId](reconstructedResponse);
+        } catch (error) {
+          pendingFetchResolvers[promiseId](new Response(null, { status: 500, statusText: "Interceptor Response Reconstruction Error" }));
+        }
+      }
+    }
+  });
+
+}))({"textModelName":"gemini-3.5-flash-lite","imageModelName":"imagen-4.0-generate-001","imageEditModelName":"gemini-3.1-flash-image","imageTransformModelName":"gemini-3-pro-image","videoModelName":"veo-2.0-generate-001","ttsModelName":"gemini-2.5-flash-preview-tts","deprecatedTextModelNames":["gemini-2.0-flash","gemini-2.5-flash","gemini-2.5-flash-preview-04-17","gemini-2.5-flash-preview-05-20","gemini-2.5-flash-preview-09-2025","gemini-3-flash-preview","gemini-3.8-flash"],"deprecatedImageModelNames":["imagen-3.0-generate-001","imagen-3.0-generate-002"],"deprecatedGenerateImageModelNames":["gemini-2.5-flash-image-preview","gemini-2.5-flash-image","gemini-3.1-flash-image-preview"],"deprecatedImageTransformModelNames":["gemini-3-pro-image-preview-11-2025"]})</script><script data-bard-client-injected="true">(function() {
+  const OVERLAY_SELECTOR =
+    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
+
+  function isVisibleOverlay(element) {
+    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) {
+      return false;
+    }
+    if (window.getComputedStyle(element).visibility === 'hidden') {
+      return false;
+    }
+    for (let cur = element; cur; cur = cur.parentElement) {
+      if (window.getComputedStyle(cur).display === 'none') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function hasOpenOverlay() {
+    const candidates = document.querySelectorAll(OVERLAY_SELECTOR);
+    for (let i = 0; i < candidates.length; i++) {
+      if (isVisibleOverlay(candidates[i])) {
+        return true;
+      }
+    }
+    try {
+      if (document.querySelector('[popover]:popover-open')) {
+        return true;
+      }
+    } catch (e) {
+      // Ignore engines that do not support :popover-open.
+    }
+    return false;
+  }
+
+  function isNonEmptySearchInput(target) {
+    return (
+      Boolean(target) &&
+      target.tagName === 'INPUT' &&
+      typeof target.type === 'string' &&
+      target.type.toLowerCase() === 'search' &&
+      typeof target.value === 'string' &&
+      target.value.length > 0
+    );
+  }
+
+  function shouldIgnoreEscape(event) {
+    return (
+      event.key !== 'Escape' ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      event.repeat ||
+      event.keyCode === 229 ||
+      isNonEmptySearchInput(event.target)
+    );
+  }
+
+  let shouldIgnoreCaptureState = false;
+
+  window.addEventListener(
+    'keydown',
+    function(event) {
+      if (event.key === 'Escape') {
+        shouldIgnoreCaptureState =
+          hasOpenOverlay() || isNonEmptySearchInput(event.target);
+      }
+    },
+    {capture: true},
+  );
+
+  window.addEventListener('keydown', function(event) {
+    if (
+      shouldIgnoreEscape(event) ||
+      event.defaultPrevented ||
+      shouldIgnoreCaptureState
+    ) {
+      return;
+    }
+    const wasBlockedOnCapture = shouldIgnoreCaptureState;
+    queueMicrotask(function() {
+      if (event.defaultPrevented || wasBlockedOnCapture) {
+        return;
+      }
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({'type': 'escapeKey'}, '*');
+      }
+    });
+  });
+})();</script><script data-bard-client-injected="true">(function() {
+  function normalizeSlug(str) {
+    try {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^p{L}p{N}s_-]/gu, '')
+        .replace(/s+/g, '-');
+    } catch (e) {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9s_-]/g, '')
+        .replace(/s+/g, '-');
+    }
+  }
+
+  function findTargetElement(hash) {
+    if (!hash || hash === '#') {
+      return null;
+    }
+    const rawId = hash.startsWith('#') ? hash.slice(1) : hash;
+    let decodedId = rawId;
+    try {
+      decodedId = decodeURIComponent(rawId);
+    } catch (e) {
+      // Ignore URI malformed errors.
+    }
+
+    // 1. Direct ID match (raw and decoded).
+    let target = document.getElementById(rawId) || document.getElementById(decodedId);
+    if (target) {
+      return target;
+    }
+
+    // 2. Name attribute match (<a name="...">).
+    try {
+      if (typeof CSS !== 'undefined' && CSS.escape) {
+        target =
+          document.querySelector('[name="' + CSS.escape(rawId) + '"]') ||
+          document.querySelector('[name="' + CSS.escape(decodedId) + '"]');
+      } else {
+        const namedElements = document.getElementsByName(rawId);
+        if (namedElements && namedElements.length > 0) {
+          return namedElements[0];
+        }
+      }
+    } catch (e) {
+      // Ignore querySelector syntax errors.
+    }
+    if (target) {
+      return target;
+    }
+
+    // 3. Match heading text by slug (for Markdown TOCs where headings lack explicit IDs).
+    const targetSlug = normalizeSlug(decodedId);
+    if (targetSlug) {
+      for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        if (normalizeSlug(heading.textContent || '') === targetSlug) {
+          return heading;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  document.addEventListener('click', function(event) {
+    const target = event.target;
+    const anchor = target && typeof target.closest === 'function' ? target.closest('a') : null;
+    if (!anchor) {
+      return;
+    }
+
+    const href = anchor.getAttribute('href');
+    if (
+      !href ||
+      href.trim().toLowerCase().startsWith('javascript:') ||
+      anchor.hasAttribute('download')
+    ) {
+      return;
+    }
+
+    // Check if the link is an in-page hash / anchor link.
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      const targetElement = findTargetElement(href);
+      if (targetElement) {
+        targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+      return;
+    }
+
+    // Check if the URL has the same origin/pathname but with a hash.
+    try {
+      const url = new URL(anchor.href, window.location.href);
+      if (
+        url.hash &&
+        url.origin === window.location.origin &&
+        url.pathname === window.location.pathname
+      ) {
+        event.preventDefault();
+        const targetElement = findTargetElement(url.hash);
+        if (targetElement) {
+          targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }
+        return;
+      }
+    } catch (e) {
+      // Fall through if URL parsing fails.
+    }
+
+    // For all external or full navigation links, prevent iframe-level navigation
+    // (which breaks in AGSA WebView or sandboxed iframes) and ensure they open
+    // safely in a new tab/window.
+    if (anchor.target !== '_blank') {
+      event.preventDefault();
+      window.open(anchor.href, '_blank', 'noopener,noreferrer');
+    }
+  }, {capture: true});
+})();</script><script data-bard-client-injected="true">(function(){'use strict';function a(){window.parent.postMessage({type:"interaction"},"*")}window.addEventListener("click",a,{capture:!0,passive:!0});window.addEventListener("touchstart",a,{capture:!0,passive:!0});window.addEventListener("keydown",a,{capture:!0,passive:!0});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const originalConsoleLog = console.log;
+  const originalConsoleError = console.error;
+
+    /**
+   * Normalizes an error event or a promise rejection reason into a structured error object.
+   * @param {*} errorEventOrReason The error object or reason.
+   * @return {object} Structured error data { message, name, stack }.
+   */
+  function getErrorObject(errorEventOrReason) {
+    if (errorEventOrReason instanceof Error) {
+      return {
+        message: errorEventOrReason.message,
+        name: errorEventOrReason.name,
+        stack: errorEventOrReason.stack,
+      };
+    }
+    // Fallback for non-Error objects.
+    try {
+      return {
+        message: JSON.stringify(errorEventOrReason),
+        name: 'UnknownErrorType',
+        stack: null,
+      };
+    } catch (e) {
+      return {
+        message: String(errorEventOrReason),
+        name: 'UnknownErrorTypeNonStringifiable',
+        stack: null,
+      };
+    }
+  }
+
+  /**
+   * Converts an array of arguments (from log/error) into a single string.
+   * Handles Error objects specially to include their message and stack.
+   * @param {Array<*>} args - Arguments passed to console methods.
+   * @return {string} A string representation of the arguments.
+   */
+  function stringifyArgs(args) {
+    return args
+      .map((arg) => {
+        if (arg instanceof Error) {
+          const {message, stack} = arg;
+          return `Error: ${message}${stack ? ('\nStack: ' + stack) : ''}`;
+        }
+        if (typeof arg === 'object' && arg !== null) {
+          try {
+            return JSON.stringify(arg);
+          } catch (error) {
+            return '[Circular Object]';
+          }
+        } else {
+          return String(arg);
+        }
+      })
+      .join(' ');
+  }
+
+  console.log = function(...args) {
+    const logString = stringifyArgs(args);
+    window.parent.postMessage({ type: 'log', message: logString }, '*');
+    originalConsoleLog.apply(console, args);
+  };
+
+  console.error = function(...args) {
+    let errorData;
+    if (args.length > 0 && args[0] instanceof Error) {
+      const err = args[0];
+      // If the first arg is an Error, capture its details.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        ...getErrorObject(err),
+        rawArgsString: stringifyArgs(args.slice(1)),
+        timestamp: new Date().toISOString(),
+      };
+    } else {
+      // If not an Error object, treat all args as a general error message.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        message: stringifyArgs(args),
+        name: 'ConsoleLoggedError',
+        stack: null,
+        timestamp: new Date().toISOString(),
+      };
+    }
+    window.parent.postMessage(errorData, '*');
+    originalConsoleError.apply(console, args);
+  };
+
+  // Listen for global unhandled synchronous errors.
+  window.addEventListener('error', function(event) {
+    const errorDetails = event.error ? getErrorObject(event.error) : {
+      message: event.message,
+      name: 'GlobalError',
+      stack: null,
+      filename: event.filename,
+      lineno: event.lineno,
+      colno: event.colno,
+    };
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'global',
+      ...errorDetails,
+      message: errorDetails.message || event.message,
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+  // Listen for unhandled promise rejections (asynchronous errors).
+  window.addEventListener('unhandledrejection', function(event) {
+    const errorDetails = getErrorObject(event.reason);
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'unhandledrejection',
+      ...errorDetails,
+      message: errorDetails.message || 'Unhandled Promise Rejection',
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.5, user-scalable=yes">
+  <title>務 (힘쓸 무) — 한자 어원 마인드맵</title>
+  <style>
+    /* =====================================================================
+       100% Offline, Refined Hanja Editorial Aesthetic (No External CDNs)
+       ===================================================================== */
+    :root {
+      --bg-paper: #FBF8F3;
+      --bg-dot: #E4DDD0;
+      --surface: #FFFFFF;
+      --surface-soft: #F7F3EC;
+      --border: #E5DFD5;
+      --ink: #1F242B;
+      --ink-sub: #4F5663;
+      --ink-muted: #7C8492;
+
+      /* Accent Palettes */
+      --indigo: #3B368C;
+      --indigo-dark: #2B276B;
+      --indigo-soft: #EEF0FB;
+      --indigo-border: #C5CAE9;
+
+      --teal: #0F6B63;
+      --teal-soft: #EEF8F6;
+      --teal-border: #B2DDD7;
+
+      --amber: #A6520B;
+      --amber-soft: #FDF5EC;
+      --amber-border: #F2D2B1;
+
+      --crimson: #A81E3B;
+      --crimson-soft: #FDF1F4;
+      --crimson-border: #F0C2CC;
+
+      --shadow-sm: 0 4px 12px rgba(31, 36, 43, 0.06);
+      --shadow-md: 0 10px 26px rgba(31, 36, 43, 0.10);
+      --shadow-lg: 0 18px 40px rgba(31, 36, 43, 0.14);
+
+      --font-sans: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Pretendard", system-ui, -apple-system, sans-serif;
+      --font-serif: "AppleMyungjo", "Batang", "Noto Serif KR", "Nanum Myeongjo", Georgia, serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background-color: var(--bg-paper);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .hanja {
+      font-family: var(--font-serif);
+    }
+
+    /* App Shell */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    /* Top Toolbar */
+    .topbar {
+      flex-shrink: 0;
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      padding: 10px 18px;
+      background: rgba(251, 248, 243, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, var(--indigo), var(--indigo-dark));
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 700;
+      box-shadow: var(--shadow-sm);
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-text p {
+      margin: 1px 0 0;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: var(--surface-soft);
+      border-color: #CFC7BA;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: var(--indigo);
+      border-color: var(--indigo);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover {
+      background: var(--indigo-dark);
+      border-color: var(--indigo-dark);
+    }
+
+    .zoom-group {
+      display: inline-flex;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    .zoom-group .btn {
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 7px 10px;
+    }
+
+    .zoom-label {
+      min-width: 44px;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ink-sub);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      padding: 7px 4px;
+      user-select: none;
+    }
+
+    /* Main Workspace Layout */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Interactive Pan/Zoom Canvas */
+    .canvas-viewport {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+      background-color: var(--bg-paper);
+      background-image: radial-gradient(var(--bg-dot) 1.25px, transparent 1.25px);
+      background-size: 24px 24px;
+      touch-action: none;
+    }
+
+    .canvas-viewport.is-dragging {
+      cursor: grabbing;
+    }
+
+    .map-stage {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform-origin: center center;
+      will-change: transform;
+      padding: 40px;
+    }
+
+    .connector-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 0;
+    }
+
+    .connector-path {
+      fill: none;
+      stroke-linecap: round;
+      transition: stroke-opacity 0.25s ease;
+    }
+
+    /* Mind Map Layout Grid inside the draggable stage */
+    .map-layout {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 310px 230px 320px;
+      align-items: center;
+      gap: 64px;
+    }
+
+    .branch-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .branch-block {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .branch-children {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding-left: 16px;
+      border-left: 2px solid var(--border);
+      transition: opacity 0.25s ease, max-height 0.3s ease, margin 0.25s ease;
+      max-height: 900px;
+      overflow: hidden;
+    }
+
+    .branch-children.teal-line { border-left-color: rgba(15, 107, 99, 0.32); }
+    .branch-children.amber-line { border-left-color: rgba(166, 82, 11, 0.32); }
+    .branch-children.crimson-line { border-left-color: rgba(168, 30, 59, 0.32); }
+
+    .branch-children.is-collapsed {
+      max-height: 0;
+      opacity: 0;
+      margin-top: -6px;
+      pointer-events: none;
+    }
+
+    /* Nodes */
+    .node {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.2s ease,
+                  border-color 0.2s ease;
+    }
+
+    .node:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .node.is-selected {
+      box-shadow: 0 0 0 3px rgba(59, 54, 140, 0.22), var(--shadow-md);
+    }
+
+    /* Center Node */
+    .center-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .node-center {
+      width: 210px;
+      height: 210px;
+      border-radius: 50%;
+      background: linear-gradient(155deg, #433D9C, #2B276B);
+      border: 4px solid #D3D6F2;
+      color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 18px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .node-center .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #C7CBEF;
+      margin-bottom: 4px;
+    }
+
+    .node-center .char {
+      font-family: var(--font-serif);
+      font-size: 76px;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .node-center .reading {
+      margin-top: 8px;
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .node-center .tagline {
+      margin-top: 3px;
+      font-size: 11px;
+      color: #DDE0F7;
+      line-height: 1.35;
+    }
+
+    /* Branch Headers */
+    .node-branch-teal {
+      background: var(--teal-soft);
+      border: 2px solid var(--teal);
+    }
+    .node-branch-amber {
+      background: var(--amber-soft);
+      border: 2px solid var(--amber);
+    }
+    .node-branch-crimson {
+      background: var(--crimson-soft);
+      border: 2px solid var(--crimson);
+    }
+
+    .branch-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .branch-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
+    .pill-teal { background: var(--teal); }
+    .pill-amber { background: var(--amber); }
+    .pill-crimson { background: var(--crimson); }
+
+    .toggle-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(0, 0, 0, 0.1);
+    }
+
+    .branch-desc {
+      margin: 6px 0 0;
+      font-size: 11.5px;
+      color: var(--ink-sub);
+      line-height: 1.45;
+    }
+
+    /* Child Nodes */
+    .child-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .glyph-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 700;
+      flex-shrink: 0;
+      border: 1px solid;
+    }
+
+    .glyph-teal {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: var(--teal-border);
+    }
+
+    .node-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .meta-tag {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--ink-sub);
+    }
+
+    .node-text {
+      margin: 4px 0 0;
+      font-size: 11.5px;
+      color: var(--ink-sub);
+      line-height: 1.45;
+    }
+
+    .node-note {
+      background: #F4F9F8;
+      border: 1.5px dashed rgba(15, 107, 99, 0.45);
+    }
+
+    .step-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--amber);
+      margin-bottom: 3px;
+    }
+
+    .vocab-word {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .vocab-hanja {
+      font-family: var(--font-serif);
+      color: var(--crimson);
+      font-weight: 700;
+      margin-left: 4px;
+    }
+
+    /* Hint Pill on Canvas */
+    .canvas-hint {
+      position: absolute;
+      left: 16px;
+      bottom: 14px;
+      z-index: 10;
+      font-size: 11px;
+      color: var(--ink-muted);
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      pointer-events: none;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Right Detail Panel */
+    .detail-panel {
+      width: 320px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 22px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 20;
+    }
+
+    .detail-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .detail-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--indigo-soft);
+      color: var(--indigo);
+      border: 1px solid var(--indigo-border);
+    }
+
+    .detail-kicker {
+      font-size: 11px;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+
+    .detail-title-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .detail-title {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 32px;
+      font-weight: 900;
+      color: var(--ink);
+      line-height: 1.1;
+    }
+
+    .detail-subtitle {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-sub);
+    }
+
+    .detail-summary {
+      margin: 0;
+      padding: 11px 13px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.5;
+      background: var(--indigo-soft);
+      color: var(--indigo-dark);
+      border: 1px solid var(--indigo-border);
+    }
+
+    .detail-body {
+      font-size: 13px;
+      color: var(--ink-sub);
+      line-height: 1.65;
+    }
+
+    .detail-body p {
+      margin: 0 0 10px;
+    }
+
+    .detail-body p:last-child {
+      margin-bottom: 0;
+    }
+
+    .detail-tips {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.6;
+    }
+
+    .detail-tips strong {
+      color: var(--ink-sub);
+    }
+
+    .detail-tips ul {
+      margin: 6px 0 0;
+      padding-left: 16px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(10px);
+      background: #1F242B;
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 9px 16px;
+      border-radius: 10px;
+      box-shadow: var(--shadow-lg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 100;
+    }
+
+    .toast.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Mobile / Tablet Responsive */
+    @media (max-width: 960px) {
+      .workspace {
+        flex-direction: column;
+      }
+      .canvas-viewport {
+        flex: 1 1 58%;
+      }
+      .detail-panel {
+        width: 100%;
+        flex: 0 0 auto;
+        max-height: 38vh;
+        border-left: none;
+        border-top: 1px solid var(--border);
+        padding: 14px 16px;
+      }
+      .detail-title {
+        font-size: 24px;
+      }
+      .detail-tips {
+        display: none;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .topbar {
+        padding: 8px 12px;
+      }
+      .brand-text p {
+        display: none;
+      }
+      .btn {
+        font-size: 11px;
+        padding: 6px 9px;
+      }
+      .canvas-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">務</div>
+        <div class="brand-text">
+          <h1>한자 어원 마인드맵: 務 (힘쓸 무)</h1>
+          <p>오프라인 완벽 지원 · GitHub Pages 업로드용 단일 HTML</p>
+        </div>
+      </div>
+
+      <div class="toolbar-actions">
+        <button id="btn-expand-all" class="btn" type="button">전체 펼치기</button>
+        <button id="btn-collapse-all" class="btn" type="button">전체 접기</button>
+
+        <div class="zoom-group" aria-label="확대/축소 컨트롤">
+          <button id="btn-zoom-out" class="btn" type="button" title="축소" aria-label="축소">−</button>
+          <span id="zoom-label" class="zoom-label">79%</span>
+          <button id="btn-zoom-in" class="btn" type="button" title="확대" aria-label="확대">+</button>
+        </div>
+
+        <button id="btn-reset" class="btn" type="button">초기화</button>
+
+        <button id="btn-download" class="btn btn-primary" type="button">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          HTML 다운로드
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Draggable / Zoomable Canvas -->
+      <section id="canvas-viewport" class="canvas-viewport" aria-label="한자 마인드맵 캔버스">
+        <div id="map-stage" class="map-stage" style="transform: translate(calc(-50% + 0px), calc(-50% + 0px)) scale(0.79);">
+          <!-- Smooth SVG Curves Layer -->
+          <svg id="connector-svg" class="connector-layer" viewBox="0 0 1067.9999457465278 697.0469156901042"><path class="connector-path" d="M 429.999998304579 348.51562711927625 C 390.0000203450521 348.51562711927625, 390.0000203450521 169.50000127156576, 350.0000423855252 169.50000127156576" stroke="#0F6B63" stroke-width="3" stroke-opacity="0.72"></path><circle cx="350.0000423855252" cy="169.50000127156576" r="4.5" fill="#0F6B63"></circle><path class="connector-path" d="M 628.0000152587891 336.51562711927625 C 668.0000356038412 336.51562711927625, 668.0000356038412 84.17187796698677, 708.0000559488933 84.17187796698677" stroke="#A6520B" stroke-width="3" stroke-opacity="0.72"></path><circle cx="708.0000559488933" cy="84.17187796698677" r="4.5" fill="#A6520B"></circle><path class="connector-path" d="M 628.0000152587891 362.51562711927625 C 668.0000356038412 362.51562711927625, 668.0000356038412 399.1953319973416, 708.0000559488933 399.1953319973416" stroke="#A81E3B" stroke-width="3" stroke-opacity="0.72"></path><circle cx="708.0000559488933" cy="399.1953319973416" r="4.5" fill="#A81E3B"></circle></svg>
+
+          <div class="map-layout">
+            <!-- Left Column: Branch 1 (구성 원리) -->
+            <div class="branch-stack">
+              <div class="branch-block">
+                <div id="branch-origin" class="node node-branch-teal" data-node="origin" data-toggle="children-origin">
+                  <div class="branch-head">
+                    <div class="branch-title" style="color: var(--teal);">
+                      <span class="pill pill-teal">1</span>
+                      <span>구성 원리</span>
+                    </div>
+                    <span class="toggle-badge" style="color: var(--teal);">접기 −</span>
+                  </div>
+                  <p class="branch-desc">세 글자가 모여 '온 힘을 다하다'라는 장면을 완성합니다.</p>
+                </div>
+
+                <div id="children-origin" class="branch-children teal-line">
+                  <div class="node" data-node="mo">
+                    <div class="child-row">
+                      <div class="glyph-box glyph-teal">矛</div>
+                      <div>
+                        <div class="node-title">
+                          <span>창 모 (矛)</span>
+                          <span class="meta-tag">왼편 위</span>
+                        </div>
+                        <p class="node-text">적을 찌르기 위한 긴 창. 싸움·전쟁·해결할 거친 과업을 상징합니다.</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="node" data-node="bok">
+                    <div class="child-row">
+                      <div class="glyph-box glyph-teal">攵</div>
+                      <div>
+                        <div class="node-title">
+                          <span>칠 복 (攵)</span>
+                          <span class="meta-tag">오른편 위</span>
+                        </div>
+                        <p class="node-text">손에 도구를 들고 치는 모습(攴의 변형). 행동으로 옮기는 동작입니다.</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="node" data-node="ryeok">
+                    <div class="child-row">
+                      <div class="glyph-box glyph-teal">力</div>
+                      <div>
+                        <div class="node-title">
+                          <span>힘 력 (力)</span>
+                          <span class="meta-tag">아래쪽</span>
+                        </div>
+                        <p class="node-text">쟁기나 구부린 팔 근육을 본뜬 글자. 육체적·정신적 힘을 뜻합니다.</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="node node-note" data-node="note">
+                    <p class="node-text" style="margin: 0; color: #164E4A;">
+                      <strong>참고:</strong> <span class="hanja" style="font-weight:700;">敄</span>(힘쓸 무)는 <span class="hanja">矛</span>+<span class="hanja">攵</span> 자체로도 이미 '힘쓰다'는 뜻이며, 아래에 <span class="hanja">力</span>을 더해 의미를 강조했습니다.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Center Node: 務 (힘쓸 무) -->
+            <div class="center-wrap">
+              <div id="node-center" class="node node-center is-selected" data-node="center">
+                <div class="eyebrow">중심 한자</div>
+                <div class="char">務</div>
+                <div class="reading">힘쓸 무</div>
+                <div class="tagline">창을 들고 싸우듯<br>온 힘을 쏟아붓다</div>
+              </div>
+            </div>
+
+            <!-- Right Column: Branch 2 (의미 확장) & Branch 3 (주요 쓰임새) -->
+            <div class="branch-stack">
+              <!-- Branch 2 -->
+              <div class="branch-block">
+                <div id="branch-expand" class="node node-branch-amber" data-node="expand" data-toggle="children-expand">
+                  <div class="branch-head">
+                    <div class="branch-title" style="color: var(--amber);">
+                      <span class="pill pill-amber">2</span>
+                      <span>의미 확장</span>
+                    </div>
+                    <span class="toggle-badge" style="color: var(--amber);">접기 −</span>
+                  </div>
+                  <p class="branch-desc">전쟁터의 이미지가 '일'과 '책임'의 뜻으로 확장되었습니다.</p>
+                </div>
+
+                <div id="children-expand" class="branch-children amber-line">
+                  <div class="node" data-node="img">
+                    <div class="step-label">원래의 이미지</div>
+                    <p class="node-text" style="margin: 0;">창(<span class="hanja">矛</span>)을 쥐고 내리치며(<span class="hanja">攵</span>) 온 힘(<span class="hanja">力</span>)을 다해 싸움</p>
+                  </div>
+                  <div class="node" data-node="ext">
+                    <div class="step-label">의미의 확장</div>
+                    <p class="node-text" style="margin: 0;">전력을 다하다, 힘쓰다, 전념하다</p>
+                  </div>
+                  <div class="node" data-node="derived">
+                    <div class="step-label">파생 의미</div>
+                    <p class="node-text" style="margin: 0;">마땅히 할 일, 업무, 책임</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Branch 3 -->
+              <div class="branch-block">
+                <div id="branch-usage" class="node node-branch-crimson" data-node="usage" data-toggle="children-usage">
+                  <div class="branch-head">
+                    <div class="branch-title" style="color: var(--crimson);">
+                      <span class="pill pill-crimson">3</span>
+                      <span>주요 쓰임새</span>
+                    </div>
+                    <span class="toggle-badge" style="color: var(--crimson);">접기 −</span>
+                  </div>
+                  <p class="branch-desc">일상에서 자주 쓰이는 務(힘쓸 무) 핵심 어휘입니다.</p>
+                </div>
+
+                <div id="children-usage" class="branch-children crimson-line">
+                  <div class="node" data-node="eopmu">
+                    <div class="vocab-word">업무<span class="vocab-hanja">業務</span></div>
+                    <p class="node-text">생업이나 직장에서 힘을 써서 하는 일</p>
+                  </div>
+                  <div class="node" data-node="uimu">
+                    <div class="vocab-word">의무<span class="vocab-hanja">義務</span></div>
+                    <p class="node-text">마땅히 힘써 행해야 할 도리</p>
+                  </div>
+                  <div class="node" data-node="musil">
+                    <div class="vocab-word">무실<span class="vocab-hanja">務實</span></div>
+                    <p class="node-text">참되고 실속 있는 것에 힘씀</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="canvas-hint">드래그: 이동 · 휠: 확대/축소 · 노드 클릭: 상세 해설 및 접기/펼치기</div>
+      </section>
+
+      <!-- Detail Explanation Panel -->
+      <aside class="detail-panel" aria-live="polite">
+        <div class="detail-header">
+          <span id="detail-badge" class="detail-badge" style="background:#EEF0FB;color:#3B368C;border-color:#C5CAE9;">중심 한자</span>
+          <span class="detail-kicker">상세 해설</span>
+        </div>
+
+        <div class="detail-title-row">
+          <h2 id="detail-title" class="detail-title">務</h2>
+          <span id="detail-subtitle" class="detail-subtitle">힘쓸 무</span>
+        </div>
+
+        <p id="detail-summary" class="detail-summary" style="background:#EEF0FB;color:#2B276B;border-color:#C5CAE9;">“창을 들고 싸우듯 온 힘을 다하다”</p>
+
+        <div id="detail-body" class="detail-body"><p><strong>務(힘쓸 무)</strong>는 <strong>창 모(矛)</strong>, <strong>칠 복(攵)</strong>, <strong>힘 력(力)</strong> 세 글자가 합쳐진 한자입니다.</p><p>전쟁터에서 창을 쥐고 적과 싸우기 위해 모든 힘을 쏟아붓는 모습에서 출발해, 오늘날에는 어떤 목적을 이루기 위해 전력을 다하는 <strong>'힘쓰다'</strong>, <strong>'일(업무)'</strong>, <strong>'책임(임무)'</strong>의 뜻으로 쓰입니다.</p></div>
+
+        <div class="detail-tips">
+          <strong>이용 안내</strong>
+          <ul>
+            <li>빈 화면을 드래그해 마인드맵을 자유롭게 이동할 수 있습니다.</li>
+            <li><strong>1·2·3 분기</strong>를 눌러 하위 가지를 접거나 펼칠 수 있습니다.</li>
+            <li><strong>HTML 다운로드</strong>로 저장해 GitHub Pages에 바로 올릴 수 있습니다.</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* -------------------------------------------------------------------
+         Detailed Content Data for Every Node
+         ------------------------------------------------------------------- */
+      const NODE_DATA = {
+        center: {
+          badge: '중심 한자',
+          badgeStyle: 'background:#EEF0FB;color:#3B368C;border-color:#C5CAE9;',
+          summaryStyle: 'background:#EEF0FB;color:#2B276B;border-color:#C5CAE9;',
+          title: '務',
+          subtitle: '힘쓸 무',
+          summary: '“창을 들고 싸우듯 온 힘을 다하다”',
+          body: '<p><strong>務(힘쓸 무)</strong>는 <strong>창 모(矛)</strong>, <strong>칠 복(攵)</strong>, <strong>힘 력(力)</strong> 세 글자가 합쳐진 한자입니다.</p><p>전쟁터에서 창을 쥐고 적과 싸우기 위해 모든 힘을 쏟아붓는 모습에서 출발해, 오늘날에는 어떤 목적을 이루기 위해 전력을 다하는 <strong>\'힘쓰다\'</strong>, <strong>\'일(업무)\'</strong>, <strong>\'책임(임무)\'</strong>의 뜻으로 쓰입니다.</p>'
+        },
+        origin: {
+          badge: '분기 1 · 구성 원리',
+          badgeStyle: 'background:#EEF8F6;color:#0F6B63;border-color:#B2DDD7;',
+          summaryStyle: 'background:#EEF8F6;color:#0F6B63;border-color:#B2DDD7;',
+          title: '구성 원리',
+          subtitle: '矛 + 攵 + 力',
+          summary: '도구(창), 행동(치는 손), 에너지(힘)가 결합한 한자입니다.',
+          body: '<p><strong>務</strong>는 왼편 위의 <strong>矛(창 모)</strong>, 오른편 위의 <strong>攵(칠 복)</strong>, 아래쪽의 <strong>力(힘 력)</strong>으로 이루어져 있습니다.</p><p>세 글자가 결합해 온몸의 힘을 기울여 거친 일을 돌파하는 역동적인 장면을 만듭니다.</p>'
+        },
+        mo: {
+          badge: '구성 요소 1',
+          badgeStyle: 'background:#EEF8F6;color:#0F6B63;border-color:#B2DDD7;',
+          summaryStyle: 'background:#EEF8F6;color:#0F6B63;border-color:#B2DDD7;',
+          title: '矛',
+          subtitle: '창 모 · 왼편 위',
+          summary: '적을 찌르기 위한 긴 창의 모양을 본뜬 상형문자',
+          body: '<p><strong>矛(창 모)</strong>는 전쟁이나 싸움에서 쓰는 긴 창을 그린 글자입니다.</p><p>務 안에서는 우리가 힘을 다해 맞서고 해결해야 할 <strong>거친 과업의 대상</strong>을 나타냅니다.</p>'
+        },
+        bok: {
+          badge: '구성 요소 2',
+          badgeStyle: 'background:#EEF8F6;color:#0F6B63;border-color:#B2DDD7;',
+          summaryStyle: 'background:#EEF8F6;color:#0F6B63;border-color:#B2DDD7;',
+          title: '攵',
+          subtitle: '칠 복 · 오른편 위 (攴 변형)',
+          summary: '손에 막대기나 도구를 들고 두드리거나 치는 모습',
+          body: '<p><strong>攵(칠 복)</strong>은 본래 <strong>攴</strong>의 변형된 모양으로, 도구를 쥐고 내리치는 동작을 뜻합니다.</p><p>어떤 일을 행동으로 옮기고 거세게 <strong>몰아붙이는 실행력</strong>의 의미를 더합니다.</p>'
+        },
+        ryeok: {
+          badge: '구성 요소 3',
+          badgeStyle: 'background:#EEF8F6;color:#0F6B63;border-color:#B2DDD7;',
+          summaryStyle: 'background:#EEF8F6;color:#0F6B63;border-color:#B2DDD7;',
+          title: '力',
+          subtitle: '힘 력 · 아래쪽',
+          summary: '농기구 쟁기(또는 구부린 팔 근육)를 본뜬 글자',
+          body: '<p><strong>力(힘 력)</strong>은 밭을 가는 쟁기나 힘준 팔 근육에서 나온 글자로, <strong>육체적·정신적 에너지</strong>를 상징합니다.</p><p>글자 맨 아래에 자리해 \'온 힘을 다한다\'는 뜻을 확실히 강조합니다.</p>'
+        },
+        note: {
+          badge: '참고 노트',
+          badgeStyle: 'background:#EEF8F6;color:#0F6B63;border-color:#B2DDD7;',
+          summaryStyle: 'background:#EEF8F6;color:#0F6B63;border-color:#B2DDD7;',
+          title: '敄',
+          subtitle: '힘쓸 무 (원형 글자)',
+          summary: '矛 + 攵만으로도 이미 \'힘쓰다\'라는 뜻을 지닙니다.',
+          body: '<p><strong>敄(힘쓸 무)</strong>는 <strong>矛(창 모)</strong>와 <strong>攵(칠 복)</strong>이 합쳐진 글자로, 원래부터 \'힘쓰다\'는 의미를 담고 있었습니다.</p><p>여기에 <strong>力(힘 력)</strong>을 아래에 덧붙여 그 의미를 한층 더 분명하고 강하게 표현한 글자가 <strong>務</strong>입니다.</p>'
+        },
+        expand: {
+          badge: '분기 2 · 의미 확장',
+          badgeStyle: 'background:#FDF5EC;color:#A6520B;border-color:#F2D2B1;',
+          summaryStyle: 'background:#FDF5EC;color:#A6520B;border-color:#F2D2B1;',
+          title: '의미 확장',
+          subtitle: '전투 → 전념 → 업무·책임',
+          summary: '구체적인 전투의 장면이 추상적인 일과 책임으로 넓어졌습니다.',
+          body: '<p>한자는 구체적인 그림에서 출발해 일상과 사회의 개념으로 의미가 확장됩니다.</p><p><strong>務</strong>는 전쟁터에서의 치열한 싸움에서 시작해, 오늘날 우리가 맡은 <strong>업무</strong>와 <strong>책임</strong>을 뜻하게 되었습니다.</p>'
+        },
+        img: {
+          badge: '1단계 · 원래 이미지',
+          badgeStyle: 'background:#FDF5EC;color:#A6520B;border-color:#F2D2B1;',
+          summaryStyle: 'background:#FDF5EC;color:#A6520B;border-color:#F2D2B1;',
+          title: '원래 이미지',
+          subtitle: '창을 쥐고 내리치는 전투',
+          summary: '창(矛)을 쥐고 내리치며(攵) 온 힘(力)을 다해 싸우는 모습',
+          body: '<p>생사가 갈리는 전쟁터에서 조금도 물러서지 않고 모든 힘을 쏟아붓는 생생한 장면이 <strong>務</strong>의 출발점입니다.</p>'
+        },
+        ext: {
+          badge: '2단계 · 의미의 확장',
+          badgeStyle: 'background:#FDF5EC;color:#A6520B;border-color:#F2D2B1;',
+          summaryStyle: 'background:#FDF5EC;color:#A6520B;border-color:#F2D2B1;',
+          title: '의미 확장',
+          subtitle: '동사적 의미의 발전',
+          summary: '전력을 다하다 → 힘쓰다 → 전념하다',
+          body: '<p>전쟁터에서 죽을힘을 다해 싸우듯, 현실에서도 어떤 목표를 이루기 위해 <strong>전력을 다하고 몰두한다</strong>는 뜻으로 넓어졌습니다.</p>'
+        },
+        derived: {
+          badge: '3단계 · 파생 의미',
+          badgeStyle: 'background:#FDF5EC;color:#A6520B;border-color:#F2D2B1;',
+          summaryStyle: 'background:#FDF5EC;color:#A6520B;border-color:#F2D2B1;',
+          title: '파생 의미',
+          subtitle: '명사적 의미의 정착',
+          summary: '마땅히 할 일 · 업무 · 책임(임무)',
+          body: '<p>나아가 온 힘을 써서 마땅히 해내야 하는 <strong>일(업무)</strong>이나 맡은 바 <strong>책임(임무)</strong>을 가리키는 말로 발전했습니다.</p>'
+        },
+        usage: {
+          badge: '분기 3 · 주요 쓰임새',
+          badgeStyle: 'background:#FDF1F4;color:#A81E3B;border-color:#F0C2CC;',
+          summaryStyle: 'background:#FDF1F4;color:#A81E3B;border-color:#F0C2CC;',
+          title: '주요 쓰임새',
+          subtitle: '업무 · 의무 · 무실',
+          summary: '직업, 도리, 실천 태도를 나타내는 핵심 한자어에 쓰입니다.',
+          body: '<p>현대 한국어에서 <strong>務</strong>는 일과 책임을 뜻하는 단어에 폭넓게 활용됩니다. 각 단어를 눌러 자세한 풀이를 확인해 보세요.</p>'
+        },
+        eopmu: {
+          badge: '어휘 1',
+          badgeStyle: 'background:#FDF1F4;color:#A81E3B;border-color:#F0C2CC;',
+          summaryStyle: 'background:#FDF1F4;color:#A81E3B;border-color:#F0C2CC;',
+          title: '業務',
+          subtitle: '업무 (일 업 + 힘쓸 무)',
+          summary: '생업이나 직장에서 힘을 써서 하는 일',
+          body: '<p><strong>업무(業務)</strong>는 맡은 직무나 생업과 관련해 힘을 기울여 처리하는 일을 뜻합니다.</p><p><em>예:</em> “오늘 계획한 주요 업무를 모두 마쳤습니다.”</p>'
+        },
+        uimu: {
+          badge: '어휘 2',
+          badgeStyle: 'background:#FDF1F4;color:#A81E3B;border-color:#F0C2CC;',
+          summaryStyle: 'background:#FDF1F4;color:#A81E3B;border-color:#F0C2CC;',
+          title: '義務',
+          subtitle: '의무 (옳을 의 + 힘쓸 무)',
+          summary: '마땅히 힘써 행해야 할 도리',
+          body: '<p><strong>의무(義務)</strong>는 사람이나 사회 구성원으로서 옳고 마땅하게 힘써 지켜야 할 책임과 도리입니다.</p><p><em>예:</em> “권리와 의무는 함께 따릅니다.”</p>'
+        },
+        musil: {
+          badge: '어휘 3',
+          badgeStyle: 'background:#FDF1F4;color:#A81E3B;border-color:#F0C2CC;',
+          summaryStyle: 'background:#FDF1F4;color:#A81E3B;border-color:#F0C2CC;',
+          title: '務實',
+          subtitle: '무실 (힘쓸 무 + 열매 실)',
+          summary: '참되고 실속 있는 것에 힘씀',
+          body: '<p><strong>무실(務實)</strong>은 겉치레를 버리고 참되고 실속 있는 본질에 힘을 쏟는 태도를 뜻합니다.</p><p><em>예:</em> “무실역행(務實力行) — 참되고 실속 있는 일을 힘써 행함.”</p>'
+        }
+      };
+
+      /* -------------------------------------------------------------------
+         State & DOM References
+         ------------------------------------------------------------------- */
+      const viewport = document.getElementById('canvas-viewport');
+      const stage = document.getElementById('map-stage');
+      const connectorSvg = document.getElementById('connector-svg');
+      const zoomLabel = document.getElementById('zoom-label');
+      const toastEl = document.getElementById('toast');
+
+      const state = {
+        scale: 1,
+        tx: 0,
+        ty: 0,
+        dragging: false,
+        startX: 0,
+        startY: 0,
+        originTx: 0,
+        originTy: 0
+      };
+
+      const MIN_SCALE = 0.55;
+      const MAX_SCALE = 1.6;
+
+      function applyTransform() {
+        stage.style.transform = `translate(calc(-50% + ${state.tx}px), calc(-50% + ${state.ty}px)) scale(${state.scale})`;
+        zoomLabel.textContent = `${Math.round(state.scale * 100)}%`;
+      }
+
+      function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add('is-visible');
+        clearTimeout(window.__muToastTimer);
+        window.__muToastTimer = setTimeout(() => {
+          toastEl.classList.remove('is-visible');
+        }, 2200);
+      }
+
+      /* -------------------------------------------------------------------
+         Fit Mind Map Gracefully on Initial Load (especially small screens)
+         ------------------------------------------------------------------- */
+      function fitToViewport() {
+        const vw = viewport.clientWidth;
+        const vh = viewport.clientHeight;
+        const sw = stage.offsetWidth || 1000;
+        const sh = stage.offsetHeight || 620;
+        const ratio = Math.min((vw - 32) / sw, (vh - 32) / sh, 1);
+        state.scale = Math.max(MIN_SCALE, Math.round(ratio * 100) / 100);
+        state.tx = 0;
+        state.ty = 0;
+        applyTransform();
+        drawConnectors();
+      }
+
+      /* -------------------------------------------------------------------
+         Detail Panel & Node Selection
+         ------------------------------------------------------------------- */
+      function selectNode(key) {
+        const data = NODE_DATA[key];
+        if (!data) return;
+
+        document.querySelectorAll('.node').forEach((n) => n.classList.remove('is-selected'));
+        const active = document.querySelector(`[data-node="${key}"]`);
+        if (active) active.classList.add('is-selected');
+
+        const badge = document.getElementById('detail-badge');
+        badge.textContent = data.badge;
+        badge.setAttribute('style', data.badgeStyle);
+
+        const summary = document.getElementById('detail-summary');
+        summary.textContent = data.summary;
+        summary.setAttribute('style', data.summaryStyle);
+
+        document.getElementById('detail-title').textContent = data.title;
+        document.getElementById('detail-subtitle').textContent = data.subtitle;
+        document.getElementById('detail-body').innerHTML = data.body;
+      }
+
+      /* -------------------------------------------------------------------
+         Expand / Collapse Branch Logic
+         ------------------------------------------------------------------- */
+      function toggleBranch(branchEl, forceCollapse) {
+        const targetId = branchEl.getAttribute('data-toggle');
+        if (!targetId) return;
+        const children = document.getElementById(targetId);
+        const badge = branchEl.querySelector('.toggle-badge');
+        if (!children) return;
+
+        const nextCollapsed = typeof forceCollapse === 'boolean'
+          ? forceCollapse
+          : !children.classList.contains('is-collapsed');
+
+        children.classList.toggle('is-collapsed', nextCollapsed);
+        if (badge) {
+          badge.textContent = nextCollapsed ? '펼치기 +' : '접기 −';
+        }
+
+        // Redraw SVG connectors smoothly during/after collapse animation
+        setTimeout(drawConnectors, 30);
+        setTimeout(drawConnectors, 200);
+        setTimeout(drawConnectors, 340);
+      }
+
+      /* -------------------------------------------------------------------
+         Smooth SVG Curve Connectors (Center -> 3 Main Branches)
+         ------------------------------------------------------------------- */
+      function drawConnectors() {
+        const stageRect = stage.getBoundingClientRect();
+        const s = state.scale || 1;
+        const w = stageRect.width / s;
+        const h = stageRect.height / s;
+        if (!w || !h) return;
+
+        const getRect = (id) => {
+          const el = document.getElementById(id);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return {
+            left: (r.left - stageRect.left) / s,
+            right: (r.right - stageRect.left) / s,
+            cy: (r.top + r.height / 2 - stageRect.top) / s
+          };
+        };
+
+        const center = getRect('node-center');
+        const bOrigin = getRect('branch-origin');
+        const bExpand = getRect('branch-expand');
+        const bUsage = getRect('branch-usage');
+        if (!center) return;
+
+        connectorSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        const parts = [];
+
+        if (bOrigin) {
+          const x1 = center.left + 6;
+          const y1 = center.cy;
+          const x2 = bOrigin.right;
+          const y2 = bOrigin.cy;
+          const cx = (x1 + x2) / 2;
+          parts.push(`<path class="connector-path" d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" stroke="#0F6B63" stroke-width="3" stroke-opacity="0.72" />`);
+          parts.push(`<circle cx="${x2}" cy="${y2}" r="4.5" fill="#0F6B63" />`);
+        }
+
+        if (bExpand) {
+          const x1 = center.right - 6;
+          const y1 = center.cy - 12;
+          const x2 = bExpand.left;
+          const y2 = bExpand.cy;
+          const cx = (x1 + x2) / 2;
+          parts.push(`<path class="connector-path" d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" stroke="#A6520B" stroke-width="3" stroke-opacity="0.72" />`);
+          parts.push(`<circle cx="${x2}" cy="${y2}" r="4.5" fill="#A6520B" />`);
+        }
+
+        if (bUsage) {
+          const x1 = center.right - 6;
+          const y1 = center.cy + 14;
+          const x2 = bUsage.left;
+          const y2 = bUsage.cy;
+          const cx = (x1 + x2) / 2;
+          parts.push(`<path class="connector-path" d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" stroke="#A81E3B" stroke-width="3" stroke-opacity="0.72" />`);
+          parts.push(`<circle cx="${x2}" cy="${y2}" r="4.5" fill="#A81E3B" />`);
+        }
+
+        connectorSvg.innerHTML = parts.join('');
+      }
+
+      /* -------------------------------------------------------------------
+         Pan / Drag & Wheel Zoom
+         ------------------------------------------------------------------- */
+      viewport.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.node')) return;
+        state.dragging = true;
+        state.startX = e.clientX;
+        state.startY = e.clientY;
+        state.originTx = state.tx;
+        state.originTy = state.ty;
+        viewport.classList.add('is-dragging');
+        viewport.setPointerCapture(e.pointerId);
+      });
+
+      viewport.addEventListener('pointermove', (e) => {
+        if (!state.dragging) return;
+        state.tx = state.originTx + (e.clientX - state.startX);
+        state.ty = state.originTy + (e.clientY - state.startY);
+        applyTransform();
+      });
+
+      function endDrag() {
+        state.dragging = false;
+        viewport.classList.remove('is-dragging');
+      }
+      viewport.addEventListener('pointerup', endDrag);
+      viewport.addEventListener('pointercancel', endDrag);
+
+      viewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.08 : -0.08;
+        state.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round((state.scale + delta) * 100) / 100));
+        applyTransform();
+      }, { passive: false });
+
+      /* -------------------------------------------------------------------
+         Button Controls
+         ------------------------------------------------------------------- */
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        state.scale = Math.min(MAX_SCALE, Math.round((state.scale + 0.1) * 100) / 100);
+        applyTransform();
+      });
+
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        state.scale = Math.max(MIN_SCALE, Math.round((state.scale - 0.1) * 100) / 100);
+        applyTransform();
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        document.querySelectorAll('[data-toggle]').forEach((el) => toggleBranch(el, false));
+        selectNode('center');
+        fitToViewport();
+        showToast('화면을 초기 상태로 되돌렸습니다.');
+      });
+
+      document.getElementById('btn-expand-all').addEventListener('click', () => {
+        document.querySelectorAll('[data-toggle]').forEach((el) => toggleBranch(el, false));
+        showToast('모든 분기를 펼쳤습니다.');
+      });
+
+      document.getElementById('btn-collapse-all').addEventListener('click', () => {
+        document.querySelectorAll('[data-toggle]').forEach((el) => toggleBranch(el, true));
+        showToast('모든 분기를 접었습니다.');
+      });
+
+      document.getElementById('btn-download').addEventListener('click', () => {
+        try {
+          const content = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+          const blob = new Blob([content], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'mu_mindmap.html';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('mu_mindmap.html 파일을 다운로드했습니다.');
+        } catch (err) {
+          showToast('다운로드 중 오류가 발생했습니다.');
+        }
+      });
+
+      /* -------------------------------------------------------------------
+         Node Click Events
+         ------------------------------------------------------------------- */
+      document.querySelectorAll('.node').forEach((node) => {
+        node.addEventListener('click', () => {
+          const key = node.getAttribute('data-node');
+          selectNode(key);
+          if (node.hasAttribute('data-toggle')) {
+            toggleBranch(node);
+          }
+        });
+      });
+
+      /* -------------------------------------------------------------------
+         Initialize
+         ------------------------------------------------------------------- */
+      window.addEventListener('resize', drawConnectors);
+      window.addEventListener('load', () => {
+        fitToViewport();
+        selectNode('center');
+      });
+      // Fallback if already loaded
+      fitToViewport();
+      selectNode('center');
+    })();
+  </script>
+
+</body></html>
